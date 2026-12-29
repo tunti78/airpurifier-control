@@ -8,6 +8,7 @@ import httplib
 import json
 import os
 import socket
+import textwrap
 import time
 import xml.etree.cElementTree as ET
 
@@ -235,6 +236,42 @@ def _tile(x, y, w, h, name, caption):
     ) % (x, y, w, h, x, y, w, x, y + 12, w, caption, name, x, y + 42, w)
 
 
+def _light_font_name():
+    """RegularLight gibt es nur in manchen Skins (z. B. MetrixStyleHD).
+    Fehlt die Schrift im aktiven Skin, wird die Standardschrift Regular verwendet."""
+    paths = []
+    try:
+        from Components.config import config
+        name = config.skin.primary_skin.value
+        if name:
+            paths.append(name if name.startswith("/") else os.path.join("/usr/share/enigma2", name))
+    except Exception:
+        pass
+    paths.append("/etc/enigma2/skin_user.xml")
+    paths.append("/usr/share/enigma2/skin_default.xml")
+    for p in paths:
+        try:
+            if os.path.isfile(p):
+                f = open(p, "r")
+                try:
+                    data = f.read()
+                finally:
+                    f.close()
+                if 'name="RegularLight"' in data or "name='RegularLight'" in data:
+                    return "RegularLight"
+        except Exception:
+            pass
+    return "Regular"
+
+
+def _skin_fonts(skin):
+    if "RegularLight" in skin:
+        font = _light_font_name()
+        if font != "RegularLight":
+            skin = skin.replace("RegularLight;", font + ";")
+    return skin
+
+
 def _build_skin(bg_color="#00000000"):
     parts = []
     parts.append('<screen name="AirPurifierScreen" position="center,center" size="1200,680" flags="wfNoBorder" backgroundColor="%s" title="AirPurifier Control">' % bg_color)
@@ -409,7 +446,7 @@ class AirPurifierSummary(Screen):
 class AirPurifierScreen(Screen):
     def __init__(self, session):
         self.bg_mode = load_bg_mode()
-        self.skin = _build_skin(BG_COLORS[self.bg_mode])
+        self.skin = _skin_fonts(_build_skin(BG_COLORS[self.bg_mode]))
         Screen.__init__(self, session)
         self.setTitle(PLUGIN_TITLE)
         self["title"] = Label(PLUGIN_TITLE)
@@ -707,11 +744,11 @@ class AirPurifierScreen(Screen):
             self["outdoor_line"].setText("")
         elif out.get("available"):
             self["outdoor_line"].setText("Aussen %s:  PM2.5 %s \xc2\xb7 PM10 %s \xc2\xb7 NO2 %s \xc2\xb5g/m\xc2\xb3 \xc2\xb7 Pollen %s" % (
-                to_str(out.get("place")) or "am Ort",
+                _short_place(out.get("place")) or "am Ort",
                 fmt_num(out.get("pm25"), 1), fmt_num(out.get("pm10"), 1), fmt_num(out.get("no2"), 1),
                 to_str(out.get("pollen_label")) or "--"))
         else:
-            place = to_str(out.get("place"))
+            place = _short_place(out.get("place"), 60)
             self["outdoor_line"].setText(("Aussen %s: keine Daten" % place) if place else "Aussen: keine Daten")
 
         # Steuerzeilen nur uebernehmen, wenn der Nutzer nicht gerade blaettert
@@ -925,12 +962,12 @@ def _wiz_skin():
     p.append('<widget name="qr_bg" position="830,130" size="400,400" backgroundColor="#ffffff" zPosition="1" />')
     p.append('<widget name="qr" position="840,140" size="380,380" alphatest="off" transparent="0" zPosition="2" />')
     # Eingaben Raum / Ort
-    p.append('<widget name="in0_bg" position="50,400" size="1180,64" backgroundColor="#1c1c1c" zPosition="0" />')
-    p.append('<widget name="in0_lbl" position="70,400" size="420,64" font="Regular;30" foregroundColor="#b0b0b0" backgroundColor="#1c1c1c" valign="center" transparent="1" zPosition="1" />')
-    p.append('<widget name="in0" position="500,400" size="710,64" font="Regular;34" foregroundColor="#ffffff" backgroundColor="#1c1c1c" valign="center" transparent="1" zPosition="1" />')
-    p.append('<widget name="in1_bg" position="50,476" size="1180,64" backgroundColor="#1c1c1c" zPosition="0" />')
-    p.append('<widget name="in1_lbl" position="70,476" size="420,64" font="Regular;30" foregroundColor="#b0b0b0" backgroundColor="#1c1c1c" valign="center" transparent="1" zPosition="1" />')
-    p.append('<widget name="in1" position="500,476" size="710,64" font="Regular;34" foregroundColor="#ffffff" backgroundColor="#1c1c1c" valign="center" transparent="1" zPosition="1" />')
+    p.append('<widget name="in0_bg" position="50,310" size="1180,58" backgroundColor="#1c1c1c" zPosition="0" />')
+    p.append('<widget name="in0_lbl" position="70,310" size="200,58" font="Regular;30" foregroundColor="#b0b0b0" backgroundColor="#1c1c1c" valign="center" transparent="1" zPosition="1" />')
+    p.append('<widget name="in0" position="280,310" size="930,58" font="Regular;34" foregroundColor="#ffffff" backgroundColor="#1c1c1c" valign="center" transparent="1" zPosition="1" />')
+    p.append('<widget name="in1_bg" position="50,378" size="1180,170" backgroundColor="#1c1c1c" zPosition="0" />')
+    p.append('<widget name="in1_lbl" position="70,378" size="200,170" font="Regular;30" foregroundColor="#b0b0b0" backgroundColor="#1c1c1c" valign="center" transparent="1" zPosition="1" />')
+    p.append('<widget name="in1" position="280,378" size="930,170" font="Regular;26" foregroundColor="#ffffff" backgroundColor="#1c1c1c" valign="center" transparent="1" zPosition="1" />')
     p.append('<widget name="status" position="50,560" size="1180,50" font="Regular;28" foregroundColor="#3fa0f0" backgroundColor="#000000" valign="center" transparent="1" />')
     # Farbtasten
     p.append('<eLabel position="0,640" size="1280,80" backgroundColor="#141414" zPosition="-1" />')
@@ -944,11 +981,40 @@ def _wiz_skin():
     return "".join(p)
 
 
+def _wrap_tv(value, width):
+    """Text in Zeilen umbrechen, ohne Umlaute zu zerteilen (Python 2: UTF-8-Bytes)."""
+    raw = to_str(value)
+    try:
+        u = raw.decode("utf-8") if not isinstance(raw, type(u"")) else raw
+    except UnicodeDecodeError:
+        u = raw.decode("utf-8", "replace")
+    return to_str(textwrap.fill(u, width=width, break_long_words=True, break_on_hyphens=False)) if u else ""
+
+
+def _short_place(value, limit=28):
+    raw = to_str(value)
+    if not raw:
+        return ""
+    try:
+        u = raw.decode("utf-8") if not isinstance(raw, type(u"")) else raw
+    except UnicodeDecodeError:
+        u = raw.decode("utf-8", "replace")
+    if len(u) <= limit:
+        return raw
+    parts = [p.strip() for p in u.split(",")]
+    short = parts[0]
+    if len(parts) > 1 and len(short) + 2 + len(parts[1]) <= limit:
+        short += ", " + parts[1]
+    if len(short) > limit:
+        short = short[:limit - 3].rstrip() + "..."
+    return to_str(short)
+
+
 class AirPurifierWizard(Screen):
     """Ersteinrichtung: Willkommen -> Suchen -> MyDyson (QR) -> Raum/Ort -> Fertig."""
 
     def __init__(self, session):
-        self.skin = _wiz_skin()
+        self.skin = _skin_fonts(_wiz_skin())
         Screen.__init__(self, session)
         self.setTitle("AirPurifier Control - Einrichtung")
         self["title"] = Label("AirPurifier Control")
@@ -994,7 +1060,9 @@ class AirPurifierWizard(Screen):
         self.room = ""
         self.place = ""
         self.place_pick = None
+        self.saved_place = ""
         self.hold_qr = False
+        self.auto_on = None
         self.loc_items = []
         self.loc_sel = 0
         self.loc_suggest = None
@@ -1020,6 +1088,7 @@ class AirPurifierWizard(Screen):
 
     # ---------- Hilfen ----------
     def hide_lists(self):
+        self.set_qr_layout(False)
         for i in range(4):
             self["dev%d_bg" % i].hide()
             self["dev%d" % i].hide()
@@ -1040,6 +1109,30 @@ class AirPurifierWizard(Screen):
         try:
             from enigma import eSize
             self["text"].instance.resize(eSize(1180 if wide else 760, 250))
+        except Exception:
+            pass
+
+    def set_qr_layout(self, qr):
+        """Schritt 3: QR-Code unter die Ueberschrift setzen und den Textbereich hoeher machen,
+        damit Ueberschrift, alle Schritte und die volle Adresse sichtbar sind."""
+        try:
+            from enigma import eSize, ePoint
+            if qr:
+                self["headline"].instance.resize(eSize(1180, 70))
+                self["text"].instance.move(ePoint(50, 200))
+                self["text"].instance.resize(eSize(800, 345))
+                self["qr_bg"].instance.move(ePoint(870, 198))
+                self["qr_bg"].instance.resize(eSize(350, 350))
+                self["qr"].instance.move(ePoint(880, 208))
+                self["qr"].instance.resize(eSize(330, 330))
+            else:
+                self["headline"].instance.resize(eSize(1180, 70))
+                self["text"].instance.move(ePoint(50, 205))
+                self["text"].instance.resize(eSize(1180, 250))
+                self["qr_bg"].instance.move(ePoint(830, 130))
+                self["qr_bg"].instance.resize(eSize(400, 400))
+                self["qr"].instance.move(ePoint(840, 140))
+                self["qr"].instance.resize(eSize(380, 380))
         except Exception:
             pass
 
@@ -1194,7 +1287,7 @@ class AirPurifierWizard(Screen):
     def show_qr(self):
         self.page = "qr"
         self.hide_lists()
-        self.set_text_width(False)
+        self.set_qr_layout(True)
         self["step"].setText("Schritt 3 von 4")
         self["headline"].setText("MyDyson-Anmeldung mit dem Handy")
         url = "http://%s:%d/setup" % (box_ip(), backend_port())
@@ -1212,13 +1305,25 @@ class AirPurifierWizard(Screen):
             except Exception:
                 pass
 
+    def load_saved_optional(self):
+        """Im Web-Setup gespeicherten Raum und Ort uebernehmen, solange hier nichts gewaehlt wurde."""
+        ok, data = api_request("GET", "/api/config", timeout=5)
+        if not ok or not isinstance(data, dict):
+            return
+        self.saved_place = to_str(data.get("place") or "").strip()
+        if not self.room and data.get("room"):
+            self.room = to_str(data.get("room")).strip()
+        if not self.place and not self.place_pick and self.saved_place and data.get("location_configured", True):
+            self.place = self.saved_place
+
     def show_optional(self):
         self.page = "optional"
+        self.load_saved_optional()
         self.hide_lists()
         self.set_text_width(True)
         self["step"].setText("Schritt 4 von 4")
         self["headline"].setText("Raum und Ort (optional)")
-        self["text"].setText("OK = Eintrag bearbeiten. Der Ort wird nur fuer die\nAussenluft-Anzeige verwendet.")
+        self["text"].setText("OK = Eintrag bearbeiten. Der Ort ist nur fuer die Aussenluft.")
         self["in0_lbl"].setText("Raumname")
         self["in1_lbl"].setText("Ort")
         for i in range(2):
@@ -1232,7 +1337,7 @@ class AirPurifierWizard(Screen):
 
     def draw_inputs(self):
         self["in0"].setText(self.room or "-")
-        self["in1"].setText(self.place or "-")
+        self["in1"].setText(_wrap_tv(self.place, 50) or "-")
         for i in range(2):
             sel = (i == self.input_sel)
             self["in%d_bg" % i].instance.setBackgroundColor(parseColor("#1677d2" if sel else "#1c1c1c"))
@@ -1261,7 +1366,7 @@ class AirPurifierWizard(Screen):
             payload["room"] = self.room
         if self.place_pick:
             payload["location_pick"] = self.place_pick
-        elif self.place:
+        elif self.place and self.place != self.saved_place:
             payload["location"] = self.place
         if payload:
             self["status"].setText("Speichere...")
@@ -1299,6 +1404,8 @@ class AirPurifierWizard(Screen):
             idx = start + i
             if idx < len(self.loc_items):
                 txt = self.loc_items[idx][1]
+                if self.loc_items[idx][0] == "pick":
+                    txt = _short_place(txt, 68)
                 self["dev%d" % i].setText(("> " if idx == self.loc_sel else "   ") + txt)
                 self["dev%d" % i].instance.setForegroundColor(parseColor("#3fa0f0" if idx == self.loc_sel else "#ffffff"))
                 self["dev%d_bg" % i].show()
@@ -1369,9 +1476,40 @@ class AirPurifierWizard(Screen):
             return
         self.show_done_result(st)
 
+    def automation_enabled(self):
+        ok, data = api_request("GET", "/api/automation", timeout=5)
+        if ok and isinstance(data, dict):
+            settings = data.get("settings") or {}
+            return bool(settings.get("enabled"))
+        return None
+
+    def automation_notice(self):
+        state = self.automation_enabled()
+        self.auto_on = state
+        thresholds = "Grenzwerte bestimmen, bei welcher Luft sie ein- und ausschaltet."
+        url = "http://%s:%d" % (box_ip(), backend_port())
+        if state:
+            return (chr(10)+chr(10)+"Hinweis: Die Automatik ist eingeschaltet und schaltet den Luftreiniger selbst ein und aus." + chr(10) +
+                    "Gelb = Automatik ausschalten." + chr(10) +
+                    "Grenzwerte in der Browser-Steuerung: " + url + "  ->  Automatik" + chr(10) +
+                    thresholds)
+        if state is False:
+            return (chr(10)+chr(10)+"Die Automatik ist ausgeschaltet. Du steuerst den Luftreiniger selbst." + chr(10) +
+                    "Am TV einschalten: OK, dann blaue Taste (Automatik Ein/Aus)." + chr(10) +
+                    "Am Handy im Browser: " + url + "  ->  Automatik" + chr(10) +
+                    "Dort den Schalter 24/7-Schwellenwert-Automatik umlegen, dann Speichern." + chr(10) +
+                    thresholds)
+        return ""
+
     def show_done_result(self, st):
         self.page = "done"
+        try:
+            from enigma import eSize
+            self["text"].instance.resize(eSize(1180, 345))
+        except Exception:
+            pass
         configured = isinstance(st, dict) and st.get("configured")
+        self.auto_on = None
         if configured and not st.get("connected"):
             err = to_str(st.get("connection_error"))
             self["headline"].setText("Gespeichert, aber nicht verbunden")
@@ -1384,15 +1522,25 @@ class AirPurifierWizard(Screen):
         if configured:
             self["headline"].setText("Fertig - Einrichtung abgeschlossen")
             label = to_str(st.get("label"))
-            self["text"].setText("%s%s\n\nDie Steuerung oeffnet sich gleich.\n"
-                                 "Einstellungen findest du spaeter unter MENU > Erweitert." % (label, (" (%s)" % to_str(st.get("host"))) if st.get("host") else ""))
+            self["text"].setText("%s%s\nDie Steuerung oeffnet sich mit OK.%s" % (
+                label, (" (%s)" % to_str(st.get("host"))) if st.get("host") else "", self.automation_notice()))
         else:
             self["headline"].setText("Einrichtung noch nicht abgeschlossen")
             self["text"].setText("Es fehlen noch Angaben (z. B. das lokale Passwort).\n\n"
                                  "Du kannst die Einrichtung spaeter ueber MENU > Erweitert\n"
                                  "erneut starten oder die Daten manuell eingeben.")
         self["status"].setText("OK = weiter zur Steuerung")
-        self.set_keys("", "Zur Steuerung", "", "Manuell eingeben" if not configured else "")
+        yellow = "Automatik aus" if (configured and self.auto_on) else ""
+        self.set_keys("", "Zur Steuerung", yellow, "Manuell eingeben" if not configured else "")
+
+    def disable_automation(self):
+        ok, res = api_request("POST", "/api/automation", {"enabled": False}, timeout=10)
+        if ok:
+            self.auto_on = False
+            self["status"].setText("Automatik ist jetzt ausgeschaltet. OK = weiter zur Steuerung")
+            self.set_keys("", "Zur Steuerung", "", "")
+        else:
+            self["status"].setText("Automatik konnte nicht ausgeschaltet werden: %s" % to_str(res))
 
     def open_manual(self):
         self.session.openWithCallback(self.manual_closed, AirPurifierSetup)
@@ -1477,6 +1625,8 @@ class AirPurifierWizard(Screen):
             self.show_optional()
         elif self.page == "optional":
             self.show_done()
+        elif self.page == "done" and self.auto_on:
+            self.disable_automation()
 
     def on_blue(self):
         if self.page in ("welcome", "results", "none", "qr", "done"):
@@ -1652,6 +1802,7 @@ class AirPurifierSetup(ConfigListScreen, Screen):
     </screen>"""
 
     def __init__(self, session):
+        self.skin = _skin_fonts(self.skin)
         Screen.__init__(self, session)
         self.setTitle("AirPurifier Control - Einstellungen")
         self["title_text"] = StaticText("AirPurifier Control - Einstellungen")
