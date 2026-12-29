@@ -58,7 +58,7 @@ except ImportError:
     from urllib.request import urlopen
 
 
-VERSION = "1.0.9"
+VERSION = "1.0.11"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 
@@ -338,7 +338,7 @@ MODEL_PRESETS = [
 ]
 
 DEFAULT_AUTOMATION = {
-    "enabled": True,
+    "enabled": False,
     "on_voc": 40,
     "on_pm25": 25,
     "on_co2": 1200,
@@ -419,6 +419,47 @@ BOOL_AUTOMATION_KEYS = ("enabled", "quiet_enabled", "night_quiet", "tv_hint_enab
 # --------------------------------------------------------------------------
 
 E2_WEBIF_BASE = "http://127.0.0.1:2380"
+E2_SETTINGS = "/etc/enigma2/settings"
+_e2_base_cache = {"base": None}
+
+
+def e2_webif_base():
+    """Adresse des Enigma2-Webinterfaces. Der HTTP-Port ist einstellbar (Standard 80,
+    auf manchen Boxen z. B. 2380) und wird aus /etc/enigma2/settings gelesen."""
+    if _e2_base_cache["base"]:
+        return _e2_base_cache["base"]
+    ports = []
+    try:
+        f = open(E2_SETTINGS, "r")
+        try:
+            for line in f:
+                line = line.strip()
+                if line.startswith("config.plugins.Webinterface.http.port="):
+                    try:
+                        ports.append(int(line.split("=", 1)[1]))
+                    except ValueError:
+                        pass
+        finally:
+            f.close()
+    except Exception:
+        pass
+    for p in (80, 2380):
+        if p not in ports:
+            ports.append(p)
+    chosen = None
+    for p in ports:
+        base = "http://127.0.0.1:%d" % p
+        try:
+            code, body = _http(base + "/web/session", E2_TIMEOUT_SEC)
+            if code == 200 and "e2sessionid" in to_text(body).lower():
+                chosen = base
+                break
+        except Exception:
+            continue
+    if chosen is None:
+        return "http://127.0.0.1:%d" % ports[0]
+    _e2_base_cache["base"] = chosen
+    return chosen
 E2_TIMEOUT_SEC = 2
 TV_HINT_INFO_TYPE = 1          # Dreambox-Webinterface: 0=Ja/Nein, 1=Info, 2=Message, 3=Attention
 TV_HINT_CO2_STABLE_SEC = 45    # CO2 muss so lange ununterbrochen ueber der Schwelle liegen
@@ -454,7 +495,7 @@ def _http(url, timeout, data=None):
 def e2_session_id():
     """Holt die Webinterface-Session-ID (/web/session).
     Noetig, weil auf der DM920 extended_security=true aktiv ist (sonst HTTP 412)."""
-    code, body = _http(E2_WEBIF_BASE + "/web/session", E2_TIMEOUT_SEC)
+    code, body = _http(e2_webif_base() + "/web/session", E2_TIMEOUT_SEC)
     if code != 200:
         return None
     m = _SESSION_RE.search(to_text(body))
@@ -470,7 +511,7 @@ def is_dm920_awake():
         if not sid:
             log("TV-Hinweis: keine Webinterface-Session erhalten - kein Hinweis")
             return False
-        code, body = _http(E2_WEBIF_BASE + "/web/powerstate", E2_TIMEOUT_SEC,
+        code, body = _http(e2_webif_base() + "/web/powerstate", E2_TIMEOUT_SEC,
                            data=to_bytes("sessionid=" + quote(sid, safe="")))
     except Exception as e:
         log("TV-Hinweis: Standby-Status nicht abrufbar (%s) - kein Hinweis", e)
@@ -495,7 +536,7 @@ def send_tv_message(text, timeout_sec):
             return False
         data = "sessionid=%s&text=%s&type=%d&timeout=%d" % (
             quote(sid, safe=""), quote(to_bytes(text), safe=""), TV_HINT_INFO_TYPE, int(timeout_sec))
-        code, body = _http(E2_WEBIF_BASE + "/web/message", E2_TIMEOUT_SEC + 1, data=to_bytes(data))
+        code, body = _http(e2_webif_base() + "/web/message", E2_TIMEOUT_SEC + 1, data=to_bytes(data))
     except Exception as e:
         log("TV-Hinweis: Senden fehlgeschlagen (%s)", e)
         return False
@@ -974,6 +1015,9 @@ class App(object):
             if os.path.exists(self.automation_path):
                 with open(self.automation_path, "rb") as f:
                     data = json.loads(f.read().decode("utf-8"))
+                # Bestehende Dateien ohne enabled-Feld behalten den frueheren Standard.
+                if isinstance(data, dict) and "enabled" not in data:
+                    s["enabled"] = True
                 for k in DEFAULT_AUTOMATION:
                     if k in data:
                         s[k] = data[k]
@@ -1989,7 +2033,7 @@ def apply_config_update(app, body):
             la, lo = _num(pick.get("latitude")), _num(pick.get("longitude"))
             if la is None or lo is None or not (-90 <= la <= 90 and -180 <= lo <= 180):
                 raise CommandError("Koordinaten ungueltig")
-            label = _clean(pick.get("name") or pick.get("label"), 80)
+            label = _clean(pick.get("label") or pick.get("name"), 80)
             if not label:
                 raise CommandError("Ort fehlt")
             new["latitude"] = round(la, 4)
@@ -2033,7 +2077,8 @@ def apply_config_update(app, body):
             new["latitude"], new["longitude"] = round(la, 4), round(lo, 4)
             loc_changed = True
         if not new.get("product_type"):
-            raise CommandError("Modell/Produkttyp fehlt") if (new.get("host") or new.get("serial")) else None
+            if new.get("host") or new.get("serial"):
+                raise CommandError("Modell/Produkttyp fehlt")
         path = app.config_path
         if path:
             save_config(path, new)
@@ -2214,22 +2259,22 @@ def mydyson_fetch(app, body):
         email = _clean(body.get("email"), 200)
         if "@" not in email:
             log("MyDyson-Abruf: ungueltige E-Mail-Adresse")
-            raise CommandError("Bitte eine gueltige E-Mail-Adresse eingeben")
+            raise CommandError("Bitte eine gültige E-Mail-Adresse eingeben")
         try:
             _cloud_request("GET", "/v1/provisioningservice/application/Android/version")
             code, resp = _cloud_request("POST", "/v3/userregistration/email/userstatus?country=" + quote(country), {"email": email})
             if code != 200:
-                raise CommandError("MyDyson-Konto konnte nicht geprueft werden (HTTP %s)" % code)
+                raise CommandError("MyDyson-Konto konnte nicht geprüft werden (HTTP %s)" % code)
             st = json.loads(to_text(resp) or "{}")
             if to_text(st.get("accountStatus") or "").upper() != "ACTIVE":
-                raise CommandError("Kein aktives MyDyson-Konto fuer diese E-Mail")
+                raise CommandError("Kein aktives MyDyson-Konto für diese E-Mail")
             code, resp = _cloud_request("POST", "/v3/userregistration/email/auth?country=%s&culture=de-DE" % quote(country), {"email": email})
         except CommandError:
             raise
         except Exception as e:
             log("MyDyson-Abruf: Cloud nicht erreichbar (%s)", type(e).__name__); raise CommandError("MyDyson-Cloud nicht erreichbar (%s)" % e)
         if code == 429:
-            raise CommandError("Dyson hat weitere Code-Anfragen voruebergehend gesperrt. Bitte ca. 10-15 Minuten warten. Ein bereits per E-Mail erhaltener Code kann weiter verwendet werden.")
+            raise CommandError("Dyson hat weitere Code-Anfragen vorübergehend gesperrt. Bitte ca. 15 Minuten warten und in dieser Zeit keinen neuen Code anfordern. Ein bereits per E-Mail erhaltener Code kann weiter verwendet werden: Bitte den Code und das MyDyson-Kontopasswort unten eingeben.")
         if code != 200:
             log("MyDyson-Abruf: Code-Anforderung fehlgeschlagen (HTTP %s)", code)
             raise CommandError("Code konnte nicht angefordert werden (HTTP %s)" % code)
@@ -2245,7 +2290,7 @@ def mydyson_fetch(app, body):
         sid = to_text(body.get("session") or "")
         ch = app.cloud_challenges.get(sid)
         if not ch:
-            raise CommandError("Sitzung abgelaufen - bitte erneut mit der E-Mail starten")
+            raise CommandError("Die Anmeldung ist abgelaufen (nach ca. 15 Minuten). Bitte oben erneut einen Einmal-Code anfordern.")
         otp = to_text(body.get("otp") or "")
         otp = re.sub(r"\s+", "", otp)
         pw = body.get("account_password")
@@ -2261,7 +2306,7 @@ def mydyson_fetch(app, body):
             code, resp = _cloud_request("POST", "/v3/userregistration/email/verify?country=" + quote(country), {
                 "email": ch["email"], "password": pw, "challengeId": ch["challenge"], "otpCode": otp})
             if code in (400, 401, 403):
-                raise CommandError("Einmal-Code oder Kontopasswort falsch")
+                raise CommandError("Der Einmal-Code oder das Kontopasswort ist falsch.\n\nBitte prüfen:\n- den neuesten Code aus der Dyson-E-Mail verwenden (ältere Codes gelten nicht mehr)\n- das Passwort deines MyDyson-Kontos eingeben (dasselbe wie in der MyDyson-App), nicht das WLAN-Passwort\n- nicht zu oft einen neuen Code anfordern, sonst sperrt Dyson neue Codes für ca. 15 Minuten")
             if code != 200:
                 raise CommandError("Anmeldung fehlgeschlagen (HTTP %s)" % code)
             info = json.loads(to_text(resp) or "{}")
@@ -2270,7 +2315,7 @@ def mydyson_fetch(app, body):
                 raise CommandError("Kein Anmelde-Token erhalten")
             code, resp = _cloud_request("GET", "/v2/provisioningservice/manifest", token=token)
             if code != 200:
-                raise CommandError("Geraeteliste konnte nicht geladen werden (HTTP %s)" % code)
+                raise CommandError("Geräteliste konnte nicht geladen werden (HTTP %s)" % code)
             devices = json.loads(to_text(resp) or "[]")
         except CommandError:
             raise
@@ -2298,7 +2343,7 @@ def mydyson_fetch(app, body):
             })
         devices = None
         if not found:
-            raise CommandError("Keine Geraete mit lokalen Zugangsdaten im Konto gefunden")
+            raise CommandError("Keine Geräte mit lokalen Zugangsdaten im Konto gefunden")
         want = _clean(body.get("serial"), 40).upper() or to_text(app.cfg.get("serial") or "").upper()
         chosen = None
         if want:
@@ -2322,7 +2367,7 @@ def mydyson_fetch(app, body):
         for d in ch["devices"]:
             if d["serial"] == want:
                 return _store_cloud_device(app, d)
-        raise CommandError("Geraet nicht gefunden")
+        raise CommandError("Gerät nicht gefunden")
     raise CommandError("step muss start, verify oder select sein")
 
 
@@ -2403,10 +2448,20 @@ def setup_url(app):
 
 
 
-def _location_result(name, lat, lon, postal="", region="", country=""):
+def _coord_text(lat, lon):
+    def one(v, pos, neg):
+        v = float(v)
+        return ("%.2f %s" % (abs(v), pos if v >= 0 else neg))
+    return one(lat, "N", "S") + ", " + one(lon, "O", "W")
+
+
+def _location_result(name, lat, lon, postal="", region="", country="", district=""):
     label = to_text(name or "").strip()
     extra = []
-    if region and to_text(region) != label:
+    district = to_text(district or "").strip()
+    if district and district != label and district not in extra:
+        extra.append(district)
+    if region and to_text(region) != label and to_text(region) not in extra:
         extra.append(to_text(region))
     if country:
         extra.append(to_text(country))
@@ -2414,6 +2469,8 @@ def _location_result(name, lat, lon, postal="", region="", country=""):
     if extra:
         display = label + ", " + ", ".join(extra)
     pc = to_text(postal or "").strip()
+    if pc:
+        display += ", PLZ " + pc
     return {
         "name": label,
         "label": display,
@@ -2427,18 +2484,35 @@ def location_search(query, timeout=8):
     q = to_text(query or "").strip()
     if len(q) < 2:
         raise CommandError("Bitte mindestens zwei Buchstaben eingeben")
-    url = "https://geocoding-api.open-meteo.com/v1/search?name=%s&language=de&count=8&format=json" % quote(to_bytes(q), safe="")
+    url = "https://geocoding-api.open-meteo.com/v1/search?name=%s&language=de&count=10&format=json" % quote(to_bytes(q), safe="")
     code, body = https_get_json(url, timeout, headers={"User-Agent": "airpurifier-control-geocode/1.0"})
     if code != 200:
         raise CommandError("Ortssuche fehlgeschlagen (HTTP %s)" % code)
     results = json.loads(to_text(body) or "{}").get("results") or []
     out = []
-    for r in results[:8]:
+    seen = set()
+    for r in results[:10]:
         if r.get("latitude") is None or r.get("longitude") is None:
             continue
-        pcs = r.get("postcodes") or []
-        pc = to_text(pcs[0]) if len(pcs) == 1 else ""
-        out.append(_location_result(r.get("name"), r.get("latitude"), r.get("longitude"), pc, r.get("admin1"), r.get("country")))
+        # Echte Duplikate (gleicher Ort, praktisch gleiche Koordinaten) nur einmal zeigen
+        key = (to_text(r.get("name") or "").strip().lower(), round(float(r["latitude"]), 2), round(float(r["longitude"]), 2))
+        if key in seen:
+            continue
+        seen.add(key)
+        pcs = [to_text(x).strip() for x in (r.get("postcodes") or []) if to_text(x).strip()]
+        pc = pcs[0] if pcs else ""
+        district = r.get("admin3") or r.get("admin2") or ""
+        item = _location_result(r.get("name"), r.get("latitude"), r.get("longitude"), pc, r.get("admin1"), r.get("country"), district)
+        if not pc:
+            item["label"] += ", " + _coord_text(r["latitude"], r["longitude"])
+        out.append(item)
+    # Bleiben zwei verschiedene Orte gleich beschriftet, Koordinaten anhaengen
+    labels = {}
+    for item in out:
+        labels[item["label"]] = labels.get(item["label"], 0) + 1
+    for item in out:
+        if labels[item["label"]] > 1 and _coord_text(item["latitude"], item["longitude"]) not in item["label"]:
+            item["label"] += ", " + _coord_text(item["latitude"], item["longitude"])
     return {"ok": True, "results": out}
 
 
@@ -2494,7 +2568,28 @@ def setup_status(app):
         "version": VERSION,
         "connected": bool(app.connected),
         "connection_error": to_text(app.connection_error or ""),
+        "location_configured": has_location(cfg),
+        "automation_enabled": bool(getattr(app, "settings", {}).get("enabled", False)),
+        "pending_login": pending_login(app),
     }
+
+
+def pending_login(app):
+    """Laufende MyDyson-Anmeldung (Code angefordert, noch nicht bestaetigt), damit /setup
+    nach einem Neuladen oder auf einem anderen Geraet direkt Code und Passwort abfragt."""
+    now = time.time()
+    best = None
+    for sid, ch in list(app.cloud_challenges.items()):
+        if not isinstance(ch, dict) or not ch.get("challenge"):
+            continue
+        left = CLOUD_CHALLENGE_TTL - (now - ch.get("ts", 0))
+        if left <= 0:
+            continue
+        if best is None or ch.get("ts", 0) > best[1].get("ts", 0):
+            best = (sid, ch)
+    if best is None:
+        return None
+    return {"session": best[0], "expires_in": int(CLOUD_CHALLENGE_TTL - (now - best[1].get("ts", 0)))}
 
 
 SETUP_PAGE = u"""<!DOCTYPE html>
@@ -2512,42 +2607,61 @@ h2 { font-size:18px; margin:0 0 8px; }
 label { display:block; font-size:14px; color:#bbb; margin:12px 0 4px; }
 input, select { width:100%; box-sizing:border-box; font-size:17px; padding:11px; border-radius:10px; border:1px solid #3a3a3a; background:#252525; color:#fff; }
 button { font-size:17px; padding:12px 18px; border-radius:12px; border:0; background:#1677d2; color:#fff; margin-top:14px; width:100%; }
-.msg { font-size:15px; margin-top:12px; min-height:20px; line-height:1.4; }
+button.secondary { background:#333; }
+a.btn { display:block; box-sizing:border-box; text-align:center; text-decoration:none; font-size:17px; padding:12px 18px; border-radius:12px; background:#333; color:#fff; margin-top:14px; }
+.msg { font-size:15px; margin-top:12px; min-height:20px; line-height:1.4; white-space:pre-line; }
 .err { color:#ff6b5b; } .ok { color:#4cd964; }
-.dev { color:#cfcfcf; font-size:15px; line-height:1.5; }
+.dev { color:#cfcfcf; font-size:15px; line-height:1.5; white-space:pre-line; }
+.hint { color:#bdbdbd; font-size:14px; line-height:1.45; margin:8px 0 0; }
+.saved { color:#4cd964; font-size:17px; font-weight:600; margin:4px 0 6px; }
+.note { white-space:pre-line; background:#2a2410; border-left:4px solid #e5b243; border-radius:8px; padding:10px 12px; margin-top:12px; color:#f0e2b6; font-size:15px; line-height:1.45; }
 .foot { color:#666; font-size:12px; text-align:center; margin-top:20px; }
 </style></head><body><div class="wrap">
 <h1>AirPurifier Control</h1>
-<p class="sub">Einrichtung - Schritt: MyDyson-Anmeldung, um das lokale Passwort des Luftreinigers zu holen.</p>
-<div class="card"><h2>Gefundenes Geraet</h2><div class="dev" id="dev">wird geladen ...</div></div>
+<p class="sub">Einrichtung: Mit der MyDyson-Anmeldung holt die Dreambox das lokale Passwort des Luftreinigers.</p>
+<div class="card"><h2>Gefundenes Gerät</h2><div class="dev" id="dev">wird geladen ...</div></div>
 <div class="card" id="login">
 <h2>1. MyDyson-E-Mail</h2>
+<p class="hint">Bitte die E-Mail-Adresse eingeben, mit der du dich in der MyDyson-App anmeldest. Dyson schickt dann einen Einmal-Code per E-Mail.</p>
 <label for="email">E-Mail-Adresse des MyDyson-Kontos</label><input id="email" name="email" type="email" autocomplete="email" inputmode="email">
 <button id="send">Einmal-Code anfordern</button>
 <div id="step2" style="display:none">
 <h2 style="margin-top:18px">2. Code und Kontopasswort</h2>
+<p class="hint" id="codeHint">Bitte den Code aus der Dyson-E-Mail und das Passwort deines MyDyson-Kontos eingeben.</p>
 <label for="otp">Einmal-Code aus der E-Mail</label><input id="otp" name="one-time-code" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" autocorrect="off" autocapitalize="off" spellcheck="false">
-<label for="pw">MyDyson-Kontopasswort</label><input id="pw" name="password" type="password" autocomplete="current-password">
-<button id="verify">Passwort abrufen</button>
+<label for="pw">Passwort deines MyDyson-Kontos (dasselbe wie in der MyDyson-App)</label><input id="pw" name="password" type="password" autocomplete="current-password">
+<button id="verify">Anmeldung abschließen</button>
 </div>
 <div id="step3" style="display:none">
-<h2 style="margin-top:18px">3. Geraet auswaehlen</h2>
-<label for="sel">Geraet</label><select id="sel"></select>
-<button id="choose">Uebernehmen</button>
+<h2 style="margin-top:18px">3. Gerät auswählen</h2>
+<label for="sel">Gerät</label><select id="sel"></select>
+<button id="choose">Übernehmen</button>
 </div>
 <div class="msg" id="msg"></div>
 </div>
 <div class="card" id="loc">
-<h2>Ort fuer die Aussenluft</h2>
+<h2>Ort für die Außenluft</h2>
+<p class="saved" id="locSaved" style="display:none"></p>
+<div id="locSuggestBox">
 <p class="dev" id="locSuggest">Vorschlag wird geladen ...</p>
-<button id="locAccept" style="display:none">Vorschlag uebernehmen</button>
-<label for="locq">Ort suchen</label><input id="locq" name="place-search" autocomplete="off" placeholder="einige Buchstaben">
+<button id="locAccept" style="display:none">Vorschlag übernehmen</button>
+</div>
+<div id="locSearchBox">
+<label for="locq">Anderen Ort suchen</label><input id="locq" name="place-search" autocomplete="off" placeholder="Ort oder einige Buchstaben">
 <button id="locSearch">Suchen</button>
 <div id="locResults"></div>
+</div>
+<button id="locChange" class="secondary" style="display:none">Ort ändern</button>
 <div class="msg" id="locMsg"></div>
 </div>
 <div class="card" id="done" style="display:none"><h2 class="ok" id="doneTitle">Fertig</h2>
-<p class="dev" id="doneText">Das lokale Passwort wurde gespeichert. Bitte weiter am Fernseher.</p></div>
+<p class="dev" id="doneText">Das lokale Passwort wurde gespeichert. Bitte weiter am Fernseher.</p>
+<div class="note" id="autoNote" style="display:none"></div>
+<button id="autoOff" class="secondary" style="display:none">Automatik ausschalten</button>
+<a class="btn" id="autoLink" href="/#auto" style="display:none">Automatik und Grenzwerte öffnen</a>
+<div class="msg" id="autoMsg"></div>
+<p class="dev" id="browserNote">Weiter bedienen mit der Browser-Steuerung von AirPurifier Control: Die Steuerung öffnet sich direkt im Browser deines Handys – auch in Chrome unter Android. Du musst dafür nichts installieren.</p>
+<p class="dev" style="margin-top:12px">Bitte weiter am Fernseher: Dort Raum und Ort prüfen und mit OK abschließen.</p></div>
 <p class="foot">AirPurifier Control - inoffizielles Community-Plugin, keine Verbindung zu Dyson.<br>
 Die Cloud-Anmeldung wird nur einmal zum Abruf des lokalen Passworts genutzt und danach verworfen.</p>
 </div>
@@ -2558,9 +2672,9 @@ Die Cloud-Anmeldung wird nur einmal zum Abruf des lokalen Passworts genutzt und 
   function $(id) { return document.getElementById(id); }
   function msg(t, c) { var e = $("msg"); e.textContent = t || ""; e.className = "msg" + (c ? " " + c : ""); }
   function errText(e) {
-    if (e && e.name === "AbortError") return "Zeitueberschreitung: Der Dienst hat nicht innerhalb von 20 Sekunden geantwortet. Bitte erneut versuchen.";
+    if (e && e.name === "AbortError") return "Zeitüberschreitung: Der Dienst hat nicht innerhalb von 20 Sekunden geantwortet. Bitte erneut versuchen.";
     if (e && e.userMessage) return e.userMessage;
-    return "Verbindung zum Dienst fehlgeschlagen. Bitte WLAN pruefen und erneut versuchen.";
+    return "Verbindung zum Dienst fehlgeschlagen. Bitte WLAN prüfen und erneut versuchen.";
   }
   function request(method, path, body) {
     var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
@@ -2613,23 +2727,54 @@ Die Cloud-Anmeldung wird nur einmal zum Abruf des lokalen Passworts genutzt und 
       b.textContent = "Erneut anfordern in " + left + " s";
     }, 1000);
   }
+  function minutesLeft(sec) {
+    var m = Math.ceil((sec || 0) / 60);
+    if (m < 1) m = 1;
+    return m === 1 ? "1 Minute" : (m + " Minuten");
+  }
+  function showCodeStep(text) {
+    $("step2").style.display = "";
+    $("codeHint").textContent = text;
+  }
+  function resumeText(sec) {
+    return "Es wurde bereits ein Einmal-Code angefordert. Bitte den Code aus der E-Mail und das MyDyson-Kontopasswort eingeben. " +
+      "Die Anmeldung ist noch etwa " + minutesLeft(sec) + " gültig. Ein bereits erhaltener Code kann weiter verwendet werden; bitte keinen neuen Code anfordern.";
+  }
+  function showAutomation(s) {
+    var note = $("autoNote");
+    if (s && s.automation_enabled) {
+      note.textContent = "Wichtig: Die Automatik ist eingeschaltet. Sie schaltet den Luftreiniger selbstständig ein und aus, sobald die Luft schlechter oder wieder gut ist. Wenn du das nicht möchtest, schalte sie hier aus." +
+        "\\n\\nGrenzwerte: Ist VOC, Feinstaub PM2.5 oder CO2 zu hoch, schaltet sich der Luftreiniger ein; sind alle Werte wieder niedrig, schaltet er sich aus. Ändern kannst du die Grenzwerte über „Automatik und Grenzwerte öffnen“.";
+      note.style.display = "";
+      $("autoOff").style.display = "";
+      $("autoLink").style.display = "";
+    } else if (s && s.automation_enabled === false) {
+      note.textContent = "Die Automatik ist ausgeschaltet. Du schaltest den Luftreiniger selbst ein und aus." +
+        "\\n\\nSo schaltest du sie ein: Tippe auf „Automatik und Grenzwerte öffnen“, aktiviere den Schalter „24/7-Schwellenwert-Automatik“ und tippe ganz unten auf „Speichern“. Am Fernseher geht das in AirPurifier Control mit der blauen Taste „Automatik Ein/Aus“." +
+        "\\n\\nGrenzwerte: Ist VOC, Feinstaub PM2.5 oder CO2 zu hoch, schaltet sich der Luftreiniger ein; sind alle Werte wieder niedrig, schaltet er sich aus. Die Grenzwerte kannst du auf derselben Seite ändern.";
+      note.style.display = "";
+      $("autoOff").style.display = "none";
+      $("autoLink").style.display = "";
+    }
+  }
   function setDone(ok, text) {
     var h = $("doneTitle");
     if (ok) {
       h.textContent = "Fertig"; h.className = "ok";
-      $("doneText").textContent = "Verbunden mit dem Luftreiniger. Bitte weiter am Fernseher.";
+      $("doneText").textContent = "Verbunden mit dem Luftreiniger.";
     } else {
       h.textContent = "Noch nicht verbunden"; h.className = "err";
       $("doneText").textContent = text;
     }
   }
   function waitConnected(n) {
-    setDone(false, "Das lokale Passwort wurde gespeichert. Verbindung zum Luftreiniger wird geprueft ...");
+    setDone(false, "Das lokale Passwort wurde gespeichert. Verbindung zum Luftreiniger wird geprüft ...");
     $("doneTitle").className = "";
     request("GET", "/api/setup/status").then(function (s) {
-      if (s.connected) { setDone(true, ""); return; }
+      if (s.connected) { setDone(true, ""); showAutomation(s); return; }
       if (n >= 15) {
-        setDone(false, "Das Passwort ist gespeichert, aber die Verbindung zum Luftreiniger steht nicht" + (s.connection_error ? ": " + s.connection_error : ".") + " Bitte pruefen, ob der Luftreiniger eingeschaltet und im Netzwerk ist.");
+        setDone(false, "Das Passwort ist gespeichert, aber die Verbindung zum Luftreiniger steht nicht" + (s.connection_error ? ": " + s.connection_error : ".") + " Bitte prüfen, ob der Luftreiniger eingeschaltet und im Netzwerk ist.");
+        showAutomation(s);
         return;
       }
       setTimeout(function () { waitConnected(n + 1); }, 1000);
@@ -2640,12 +2785,23 @@ Die Cloud-Anmeldung wird nur einmal zum Abruf des lokalen Passworts genutzt und 
   }
   function showStatus() {
     request("GET", "/api/setup/status").then(function (s) {
-      var t = s.label || "Noch kein Geraet ausgewaehlt";
+      var t = s.label || "Noch kein Gerät ausgewählt";
       if (s.host) t += " (" + s.host + ")";
       if (s.serial) t += "\\nSeriennummer: " + s.serial;
       $("dev").textContent = t;
-      $("dev").style.whiteSpace = "pre-line";
-      if (s.has_password && s.configured) { $("done").style.display = ""; if (s.connected) { setDone(true, ""); } }
+      if (s.has_password && s.configured) {
+        $("done").style.display = "";
+        if (s.connected) { setDone(true, ""); }
+        showAutomation(s);
+        showSavedLocation(s);
+        return;
+      }
+      if (s.pending_login && s.pending_login.session && !session) {
+        session = s.pending_login.session;
+        showCodeStep(resumeText(s.pending_login.expires_in));
+        msg("");
+      }
+      showSavedLocation(s);
     }).catch(function (e) { $("dev").textContent = "Status konnte nicht geladen werden: " + errText(e); });
   }
   function afterVerify(r) {
@@ -2654,11 +2810,11 @@ Die Cloud-Anmeldung wird nur einmal zum Abruf des lokalen Passworts genutzt und 
       var sel = $("sel"); sel.innerHTML = "";
       (r.devices || []).forEach(function (d) {
         var o = document.createElement("option"); o.value = d.serial;
-        o.textContent = (d.name || "Geraet") + " - " + d.serial + " (" + d.product_type + ")";
+        o.textContent = (d.name || "Gerät") + " - " + d.serial + " (" + d.product_type + ")";
         sel.appendChild(o);
       });
       $("step3").style.display = "";
-      msg("Mehrere Geraete im Konto - bitte auswaehlen.");
+      msg("Mehrere Geräte im Konto - bitte auswählen.");
       return;
     }
     $("pw").value = ""; $("otp").value = "";
@@ -2669,12 +2825,24 @@ Die Cloud-Anmeldung wird nur einmal zum Abruf des lokalen Passworts genutzt und 
   }
   $("send").onclick = function () {
     var email = $("email").value.trim();
-    if (email.indexOf("@") < 1) { msg("Bitte eine gueltige E-Mail-Adresse eingeben.", "err"); return; }
+    if (email.indexOf("@") < 1) { msg("Bitte eine gültige E-Mail-Adresse eingeben.", "err"); return; }
     msg("Fordere Code an ...");
     busy("send", true);
     request("POST", "/api/mydyson/fetch-credentials", { step: "start", email: email }).then(function (r) {
-      session = r.session; $("step2").style.display = ""; msg(r.message || "Code gesendet.", "ok"); return r;
-    }).catch(function (e) { msg(errText(e), "err"); busy("send", false); }).then(function (r) {
+      session = r.session;
+      showCodeStep("Dyson hat einen Einmal-Code an deine E-Mail geschickt. Bitte den neuesten Code und das Passwort deines MyDyson-Kontos eingeben. Der Code ist etwa 15 Minuten gültig.");
+      msg(r.message || "Code gesendet.", "ok");
+      return r;
+    }).catch(function (e) {
+      msg(errText(e), "err");
+      busy("send", false);
+      request("GET", "/api/setup/status").then(function (s) {
+        if (s.pending_login && s.pending_login.session) {
+          session = s.pending_login.session;
+          showCodeStep(resumeText(s.pending_login.expires_in));
+        }
+      }).catch(function () {});
+    }).then(function (r) {
       if (r && r.ok !== false && session) { lockSend(60); }
       else { busy("send", false); }
     });
@@ -2684,21 +2852,57 @@ Die Cloud-Anmeldung wird nur einmal zum Abruf des lokalen Passworts genutzt und 
     msg("Rufe lokales Passwort ab ...");
     busy("verify", true);
     request("POST", "/api/mydyson/fetch-credentials", { step: "verify", session: session, otp: $("otp").value.trim(), account_password: $("pw").value, serial: "" })
-      .then(afterVerify).catch(function (e) { msg(errText(e), "err"); }).then(function () { busy("verify", false); });
+      .then(afterVerify).catch(function (e) {
+        msg(errText(e), "err");
+        if (e && e.userMessage && e.userMessage.indexOf("abgelaufen") >= 0) { session = null; $("step2").style.display = "none"; }
+      }).then(function () { busy("verify", false); });
   };
   $("choose").onclick = function () {
     busy("choose", true);
     request("POST", "/api/mydyson/fetch-credentials", { step: "select", session: selectSession, serial: $("sel").value })
       .then(afterVerify).catch(function (e) { msg(errText(e), "err"); }).then(function () { busy("choose", false); });
   };
+  $("autoOff").onclick = function () {
+    busy("autoOff", true);
+    request("POST", "/api/automation", { enabled: false }).then(function () {
+      $("autoMsg").textContent = "Die Automatik ist jetzt ausgeschaltet.";
+      $("autoMsg").className = "msg ok";
+      showAutomation({ automation_enabled: false });
+    }).catch(function (e) {
+      $("autoMsg").textContent = errText(e);
+      $("autoMsg").className = "msg err";
+    }).then(function () { busy("autoOff", false); });
+  };
 
   var locPick = null;
+  var locSavedName = "";
   function locMsg(t, c) { var e = $("locMsg"); e.textContent = t || ""; e.className = "msg" + (c ? " " + c : ""); }
+  function showSavedLocation(s) {
+    if (s && s.location_configured && s.place) {
+      locSavedName = s.place;
+      $("locSaved").textContent = "Gespeicherter Ort: " + s.place;
+      $("locSaved").style.display = "";
+      $("locSuggestBox").style.display = "none";
+      $("locSearchBox").style.display = "none";
+      $("locResults").innerHTML = "";
+      $("locChange").style.display = "";
+    }
+  }
+  function showLocationChooser() {
+    $("locSaved").style.display = "none";
+    $("locChange").style.display = "none";
+    $("locSuggestBox").style.display = "";
+    $("locSearchBox").style.display = "";
+  }
   function savePick(item) {
     if (!item) return;
     locMsg("Speichere Ort ...");
-    request("POST", "/api/config", { location_pick: { name: item.name || item.label, latitude: item.latitude, longitude: item.longitude, postal_code: item.postal_code || "" } })
-      .then(function () { locMsg("Ort gespeichert: " + (item.label || item.name), "ok"); })
+    request("POST", "/api/config", { location_pick: { name: item.name || item.label, label: item.label || item.name, latitude: item.latitude, longitude: item.longitude, postal_code: item.postal_code || "" } })
+      .then(function (r) {
+        var name = (r && r.place) || item.label || item.name;
+        showSavedLocation({ location_configured: true, place: name });
+        locMsg("Ort gespeichert: " + name, "ok");
+      })
       .catch(function (e) { locMsg(errText(e), "err"); });
   }
   function showResults(list) {
@@ -2706,25 +2910,28 @@ Die Cloud-Anmeldung wird nur einmal zum Abruf des lokalen Passworts genutzt und 
     (list || []).forEach(function (item) {
       var b = document.createElement("button");
       b.type = "button";
+      b.className = "secondary";
       b.textContent = item.label || item.name;
       b.onclick = function () { savePick(item); };
       box.appendChild(b);
     });
-    if (!(list || []).length) locMsg("Kein Ort gefunden.", "err");
+    if (!(list || []).length) locMsg("Kein Ort gefunden. Bitte anders schreiben oder die Postleitzahl eingeben.", "err");
   }
   $("locAccept").onclick = function () { savePick(locPick); };
+  $("locChange").onclick = function () { showLocationChooser(); locMsg(""); };
   $("locSearch").onclick = function () {
     var q = $("locq").value.trim();
     if (q.length < 2) { locMsg("Bitte mindestens zwei Buchstaben eingeben.", "err"); return; }
     locMsg("Suche ...");
     request("GET", "/api/location/search?q=" + encodeURIComponent(q)).then(function (r) {
-      locMsg(""); showResults(r.results || []);
+      locMsg("Bitte den passenden Ort antippen."); showResults(r.results || []);
     }).catch(function (e) { locMsg(errText(e), "err"); });
   };
+  $("locq").onkeydown = function (ev) { if (ev.key === "Enter" || ev.keyCode === 13) { ev.preventDefault(); $("locSearch").onclick(); } };
   request("GET", "/api/location/suggest").then(function (r) {
     if (r && r.ok && r.name) {
       locPick = r;
-      $("locSuggest").textContent = "Vorschlag: " + (r.label || r.name) + ". Erst mit dem Button uebernehmen.";
+      $("locSuggest").textContent = "Vorschlag: " + (r.label || r.name) + ". Erst mit dem Button übernehmen.";
       $("locAccept").style.display = "";
     } else {
       $("locSuggest").textContent = (r && r.error) || "Kein automatischer Vorschlag. Bitte den Ort suchen.";

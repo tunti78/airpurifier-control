@@ -521,6 +521,7 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
   <!-- Gerät -->
   <div class="page" id="page-device">
     <div class="page-head"><h1>Gerät</h1><button class="page-back" data-home>‹ Zurück</button></div>
+    <p class="hint" id="browserNote">Die Steuerung öffnet sich direkt im Browser deines Handys – auch in Chrome unter Android. Du musst dafür nichts installieren. Diese Browser-Steuerung gehört zu AirPurifier Control und ist unabhängig von der MyDyson-App.</p>
     <div class="card">
       <div class="row"><span class="k">Seriennummer</span><span class="v" id="dSerial">–</span></div>
       <div class="row"><span class="k">Raumname</span><span class="v" id="dRoom">–</span></div>
@@ -533,7 +534,7 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
       <div class="row"><span class="k">Gerät im Netzwerk</span><span class="v" id="dHost">–</span></div>
       <div class="row"><span class="k">WLAN-Signal (RSSI)</span><span class="v" id="dRssi">–</span></div>
       <div class="row"><span class="k">Letzter Gerätestatus</span><span class="v" id="dStateUpd">–</span></div>
-      <div class="row"><span class="k">App-Version</span><span class="v" id="dVer">–</span></div>
+      <div class="row"><span class="k">Version von AirPurifier Control</span><span class="v" id="dVer">–</span></div>
     </div>
     <h2>Luft</h2>
     <div class="card">
@@ -1105,6 +1106,14 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
       refresh();
     }).catch(function (e) { toast(e.message || "Speichern fehlgeschlagen"); }).then(function () { $("aSave").disabled = false; });
   };
+
+  // Link aus der Einrichtung: /#auto oeffnet direkt die Automatik mit den Grenzwerten
+  function openHashTab() {
+    var h = (location.hash || "").replace("#", "");
+    if (h === "auto" || h === "device" || h === "sensors") showTab(h);
+  }
+  window.addEventListener("hashchange", openHashTab);
+  openHashTab();
 
   refresh();
   setInterval(refresh, 3000);

@@ -1,4 +1,8 @@
 #!/bin/sh
+# /sbin und /usr/sbin immer im Suchpfad, unabhaengig davon, wie dpkg gestartet wurde
+# (SSH, Telnet, Softwareverwaltung).
+PATH=/sbin:/usr/sbin:/bin:/usr/bin:$PATH
+export PATH
 set -e
 
 if [ "$1" = "remove" ] || [ "$1" = "upgrade" ] || [ "$1" = "deconfigure" ]; then
