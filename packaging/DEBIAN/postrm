@@ -1,0 +1,22 @@
+#!/bin/sh
+set -e
+
+PLUGINDIR=/usr/lib/enigma2/python/Plugins/Extensions/AirPurifierControl
+BACKENDDIR=/opt/airpurifier-control
+
+case "$1" in
+    remove|purge)
+        rm -f "$PLUGINDIR"/plugin.pyc "$PLUGINDIR"/plugin.pyo "$PLUGINDIR"/__init__.pyc "$PLUGINDIR"/__init__.pyo
+        rm -f "$BACKENDDIR"/server.pyc "$BACKENDDIR"/server.pyo
+        rm -rf "$PLUGINDIR/__pycache__" "$BACKENDDIR/__pycache__"
+        if [ "$1" = "purge" ]; then
+            rm -rf "$PLUGINDIR" "$BACKENDDIR" /etc/airpurifier-control
+        fi
+        ;;
+esac
+
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl daemon-reload || true
+fi
+
+exit 0

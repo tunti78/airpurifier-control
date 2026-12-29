@@ -1,0 +1,16 @@
+{
+  "host": "",
+  "port": 1883,
+  "serial": "",
+  "product_type": "",
+  "model": "",
+  "username": "",
+  "password": "",
+  "room": "",
+  "place": "",
+  "postal_code": "",
+  "latitude": null,
+  "longitude": null,
+  "http_host": "0.0.0.0",
+  "http_port": 8099
+}

@@ -1,0 +1,13 @@
+Package: enigma2-plugin-extensions-airpurifiercontrol
+Version: 1.0.9
+Section: extra
+Priority: optional
+Architecture: all
+Depends: enigma2, python-core, python-json, python-threading, python-codecs, python-netclient
+Maintainer: AirPurifier Control contributors
+Description: AirPurifier Control - lokale Steuerung von Dyson-Luftreinigern
+ Inoffizielles Open-Source-Community-Plugin zur lokalen Steuerung von
+ Dyson-Luftreinigern (keine Verbindung zu Dyson).
+ Enthaelt das Enigma2-Plugin im MetrixStyleHD-Look und den lokalen Dienst
+ (Web-App auf Port 8099, MQTT, Schwellenwert-Automatik) mit Einrichtungs-
+ assistent. Lizenz: GPLv3.
