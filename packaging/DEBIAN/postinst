@@ -1,0 +1,33 @@
+#!/bin/sh
+set -e
+
+CONFDIR=/etc/airpurifier-control
+PLUGINDIR=/usr/lib/enigma2/python/Plugins/Extensions/AirPurifierControl
+BACKENDDIR=/opt/airpurifier-control
+
+if [ "$1" = "configure" ]; then
+    mkdir -p "$CONFDIR"
+    chmod 700 "$CONFDIR" || true
+    if [ -f "$CONFDIR/config.json" ]; then
+        chmod 600 "$CONFDIR/config.json" || true
+    fi
+
+    # Enigma2 laeuft mit python -O: optimierte Bytecode-Dateien erzeugen
+    if command -v python >/dev/null 2>&1; then
+        python -O -m py_compile "$PLUGINDIR/plugin.py" || true
+        python -O -m py_compile "$BACKENDDIR/server.py" "$BACKENDDIR/discovery.py" "$BACKENDDIR/qrcodegen.py" || true
+        python -m py_compile "$PLUGINDIR/plugin.py" || true
+    fi
+
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl daemon-reload || true
+        systemctl enable airpurifier-control.service || true
+        systemctl restart airpurifier-control.service || true
+    fi
+
+    echo "AirPurifier Control installiert."
+    echo "Einrichtung: das Plugin oeffnen (Einrichtungs-Assistent) oder im Browser http://<dreambox-ip>:8099 oeffnen."
+    echo "Das Plugin erscheint nach einem Neustart der Oberflaeche (Enigma2) unter Erweiterungen."
+fi
+
+exit 0

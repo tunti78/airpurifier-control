@@ -1,0 +1,1289 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<title>AirPurifier Control</title>
+<meta name="theme-color" content="#cfe9d3">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AirPurifier">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/static/icon-180.png">
+<link rel="icon" type="image/png" href="/static/icon-192.png">
+<style>
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --nav-h: 64px;
+  --house-top: #5ba657;
+  --house-bot: #2d6f44;
+  --sky-top: #f3fbf4;
+  --sky-mid: #d0f2d2;
+  --sky-bot: #a6e5ab;
+  --bld-front: #c4f0c0;
+  --bld-side: #a9e2a8;
+  --bld-back: #d8f6d4;
+  --bld-line: #a6e2a4;
+  --bld-win: #e6fbd0;
+  --ink: #1d2b22;
+  --purple: #5b2a86;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; padding: 0; height: 100%; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "Segoe UI", Roboto, Arial, sans-serif;
+  background: #0e1013;
+  color: #fff;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none; user-select: none;
+}
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+.app {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 38%, var(--sky-bot) 100%);
+}
+@media (min-width: 700px) and (hover: hover) and (pointer: fine) {
+  body { display: flex; align-items: center; justify-content: center; background: #0b0d10; }
+  .app { width: 430px; height: min(932px, 100vh); border-radius: 36px; box-shadow: 0 30px 80px rgba(0,0,0,.6); }
+}
+
+/* ---------- Himmel / Kopf ---------- */
+.skyline { position: absolute; left: 0; right: 0; top: 0; bottom: calc(var(--nav-h) + var(--sab)); height: auto; width: 100%; pointer-events: none; }
+.topbar {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 5;
+  padding: calc(var(--sat) + 14px) 18px 0;
+  display: flex; align-items: center; justify-content: space-between;
+  color: #2f6b45;
+}
+.topbar .home { flex: 1; text-align: center; font-size: 17px; font-weight: 500; letter-spacing: .2px; }
+.topbar .side { width: 44px; display: flex; justify-content: center; }
+.iconbtn { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
+.iconbtn:active { background: rgba(0,0,0,.06); }
+.conn-dot { width: 9px; height: 9px; border-radius: 50%; background: #9aa3a0; display: inline-block; margin-left: 6px; vertical-align: middle; }
+.conn-dot.on { background: #2fa34f; box-shadow: 0 0 0 3px rgba(47,163,79,.18); }
+.conn-dot.off { background: #d6453d; }
+.overall { position: absolute; left: 0; right: 0; top: calc(var(--sat) + 62px); text-align: center; z-index: 4; color: #23703f; transition: top .3s; }
+.overall .big { font-size: 34px; font-weight: 600; line-height: 1.1; }
+.overall .small { font-size: 13px; opacity: .85; margin-top: 2px; }
+.overall { cursor: pointer; }
+.app { transition: background .6s; touch-action: none; }
+
+/* ---------- Aussenluft-Panel (Herunterziehen) ---------- */
+.outdoor-panel {
+  position: absolute; left: 0; right: 0; z-index: 2;
+  top: calc(var(--sat) + 128px);
+  text-align: center; color: #23703f;
+  opacity: 0; transform: translateY(-14px);
+  transition: opacity .3s, transform .35s cubic-bezier(.22,1,.36,1);
+  pointer-events: none;
+}
+.outdoor-panel .op-row { display: flex; justify-content: center; gap: 0; }
+.outdoor-panel .op-col { width: 92px; }
+.outdoor-panel .op-k { font-size: 13px; font-weight: 500; opacity: .9; }
+.outdoor-panel .op-v { font-size: 27px; font-weight: 300; margin-top: 2px; line-height: 1.1; }
+.outdoor-panel .op-v small { font-size: 11px; font-weight: 400; margin-left: 1px; vertical-align: super; line-height: 0; }
+.outdoor-panel .op-pollen { margin-top: 22px; }
+.outdoor-panel .op-pv { display: inline-flex; align-items: center; gap: 6px; font-size: 24px; font-weight: 400; margin-top: 3px; }
+.outdoor-panel .op-pv svg { width: 24px; height: 24px; }
+.outdoor-panel .op-note { font-size: 12px; opacity: .75; margin-top: 10px; }
+.app.outdoor-open .outdoor-panel { opacity: 1; transform: none; }
+.house { transition: transform .35s cubic-bezier(.22,1,.36,1); touch-action: none; }
+.house .content { transition: opacity .25s; }
+.app.outdoor-open .house .content { opacity: 0; pointer-events: none; }
+.house.dragging { transition: none; }
+@media (orientation: landscape) and (max-height: 900px), (max-height: 720px) {
+  .outdoor-panel { top: calc(var(--sat) + 100px); }
+  .outdoor-panel .op-v { font-size: 24px; }
+  .outdoor-panel .op-pollen { margin-top: 12px; }
+  .outdoor-panel .op-pv { font-size: 21px; }
+}
+
+/* ---------- Haus ---------- */
+.house { position: absolute; left: 0; right: 0; bottom: calc(var(--nav-h) + var(--sab)); height: 70%; z-index: 3; }
+.house svg.shell { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; transition: opacity .4s; }
+.house .content { position: absolute; left: 0; right: 0; top: 14%; bottom: 0; display: flex; flex-direction: column; align-items: center; padding: 0 14px 12px; }
+.wifi { margin-top: 4px; opacity: .95; }
+.room { font-size: 17px; margin-top: 4px; font-weight: 400; }
+.status { font-size: 32px; font-weight: 600; margin-top: 1px; line-height: 1.1; }
+.metrics { position: relative; z-index: 4; display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 4px; font-size: 23px; font-weight: 300; white-space: nowrap; }
+.metrics .m { display: inline-flex; align-items: center; gap: 3px; }
+.metrics svg { width: 22px; height: 26px; }
+.metrics .vocdot { width: 13px; height: 13px; border-radius: 50%; border: 2px solid #fff; display: inline-block; margin-right: 3px; background: #39ff14; }
+.metrics .co2 { font-size: 14px; font-weight: 500; padding: 3px 8px; border-radius: 12px; background: rgba(255,255,255,.22); }
+
+.stage { position: relative; width: 100%; flex: 1 1 auto; display: flex; align-items: center; justify-content: center; min-height: 0; margin: 6px 0; }
+.product { position: relative; height: min(92%, 185px); width: auto; max-width: none; aspect-ratio: 1 / 1; flex: 0 0 auto; pointer-events: none; }
+.product img { width: 100%; height: 100%; display: block; object-fit: cover; border-radius: 50%; position: relative; z-index: 2; transition: filter .4s, opacity .4s; }
+.product.off img { filter: grayscale(.55) brightness(.8); opacity: .85; }
+.ring { position: absolute; inset: -3%; border-radius: 50%; border: 2px solid rgba(255,255,255,.0); z-index: 1; pointer-events: none; }
+.product.run .ring { animation: airflow 2.6s ease-out infinite; border-color: rgba(255,255,255,.45); }
+.product.run .ring.r2 { animation-delay: .85s; }
+.product.run .ring.r3 { animation-delay: 1.7s; }
+@keyframes airflow { 0% { transform: scale(.94); opacity: .7; } 100% { transform: scale(1.14); opacity: 0; } }
+.filt {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 76px; height: 76px; border-radius: 50%;
+  background: rgba(255,255,255,.20);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-size: 13px;
+}
+.filt.left { left: 2%; }
+.filt.right { right: 2%; }
+.filt svg { width: 24px; height: 24px; margin-bottom: 2px; }
+.filt .p { font-weight: 500; }
+
+/* ---------- Steuerung ---------- */
+.controls { position: relative; z-index: 5; flex: 0 0 auto; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; padding-top: 4px; padding-bottom: 4px; }
+.circ {
+  width: 62px; height: 62px; border-radius: 50%;
+  background: rgba(255,255,255,.20);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 15px; font-weight: 600; letter-spacing: .3px;
+  transition: background .2s, transform .1s;
+  flex: 0 0 auto;
+}
+.circ:active, .step:active { transform: scale(.96); }
+.circ.active { background: rgba(255,255,255,.92); color: #2b2b2b; }
+.circ svg { width: 28px; height: 28px; }
+.circ.remote { background: rgba(255,255,255,.28); }
+.circ.remote.active { background: rgba(255,255,255,.92); }
+.step {
+  width: 70px; height: 132px; border-radius: 35px;
+  background: rgba(255,255,255,.86); color: #3a3a3a;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  padding: 6px 0; flex: 0 0 auto;
+}
+.step .pm { width: 100%; height: 40px; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 300; color: #555; }
+.step .mid { display: flex; flex-direction: column; align-items: center; font-size: 15px; font-weight: 500; }
+.step .mid svg { width: 24px; height: 24px; margin-bottom: 2px; opacity: .8; }
+.step.dim { opacity: .55; }
+@media (max-height: 720px) {
+  .step { height: 128px; }
+  .status { font-size: 30px; }
+}
+
+/* ---------- Untere Navigation ---------- */
+.nav {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 12;
+  height: calc(var(--nav-h) + var(--sab)); padding-bottom: var(--sab);
+  background: #0b0b0c;
+  display: flex; align-items: stretch; justify-content: space-around;
+}
+.nav button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #8d8d92; font-size: 11px; }
+.nav button svg { width: 24px; height: 24px; }
+.nav button.sel { color: #fff; }
+.nav button.sel svg { color: #b9f26b; }
+
+.quiet-time { font: inherit; font-size: 16px; color: #222; background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 6px 8px; min-width: 120px; }
+/* ---------- Seiten (Sensoren, Automatik, Gerät) ---------- */
+.page {
+  position: absolute; inset: 0; z-index: 7;
+  background: #f4f4f6; color: #111;
+  overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: calc(var(--sat) + 18px) 16px calc(var(--nav-h) + var(--sab) + 24px);
+  display: none;
+}
+.page.show { display: block; }
+.page-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; background: rgba(244,244,246,.94); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); margin: -18px -16px 10px; padding: 14px 16px 10px; border-bottom: 1px solid rgba(0,0,0,.06); }
+.page-head h1 { font-size: 26px; font-weight: 700; margin: 0; }
+.page-back { display: inline-flex; align-items: center; gap: 4px; color: #5b2a86; font-size: 16px; font-weight: 600; padding: 4px 8px; border-radius: 10px; }
+.page-back:active { background: rgba(91,42,134,.1); }
+.page h2 { font-size: 20px; font-weight: 600; margin: 22px 4px 8px; }
+.card { background: #fff; border-radius: 16px; padding: 4px 16px; margin-bottom: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 0; border-bottom: 1px solid #ececef; font-size: 16px; }
+.row:last-child { border-bottom: 0; }
+.row .k { color: #222; }
+.row .v { color: #6b6b70; text-align: right; }
+.row .v.big { font-size: 20px; color: #111; font-weight: 500; }
+.hint { font-size: 13px; color: #6b6b70; margin: 6px 4px 12px; line-height: 1.4; }
+.badge { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 13px; font-weight: 600; color: #fff; background: #8e8e93; }
+.badge.l0 { background: #3f9a4a; } .badge.l1 { background: #d4a017; } .badge.l2 { background: #df7a35; } .badge.l3 { background: #c8322b; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tile { background: #fff; border-radius: 16px; padding: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.tile .t { font-size: 13px; color: #6b6b70; display: flex; justify-content: space-between; align-items: center; }
+.tile .n { font-size: 28px; font-weight: 500; margin-top: 6px; }
+.tile .u { font-size: 14px; color: #6b6b70; margin-left: 3px; }
+.tile .dot { width: 10px; height: 10px; border-radius: 50%; background: #c7c7cc; }
+.tile .dot.l0 { background: #3f9a4a; } .tile .dot.l1 { background: #d4a017; } .tile .dot.l2 { background: #df7a35; } .tile .dot.l3 { background: #c8322b; }
+.filters { display: flex; justify-content: space-around; padding: 18px 0 10px; }
+.fr { text-align: center; font-size: 14px; color: #333; }
+.fr svg { width: 92px; height: 92px; display: block; }
+.fr .lbl { margin-top: 6px; }
+.switch { position: relative; width: 51px; height: 31px; border-radius: 16px; background: #e5e5ea; transition: background .2s; flex: 0 0 auto; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.2); transition: left .2s; }
+.switch.on { background: #5b2a86; }
+.switch.on::after { left: 22px; }
+.field { padding: 12px 0; border-bottom: 1px solid #ececef; }
+.field:last-child { border-bottom: 0; }
+.field .fh { display: flex; justify-content: space-between; align-items: center; font-size: 16px; }
+.field .fh .val { color: #5b2a86; font-weight: 600; }
+.field input[type=range] { width: 100%; margin-top: 8px; accent-color: #5b2a86; }
+.num { display: flex; align-items: center; gap: 8px; }
+.num button { width: 32px; height: 32px; border-radius: 50%; background: #eeeef2; font-size: 20px; color: #333; }
+.num input { width: 64px; text-align: center; font-size: 16px; border: 1px solid #ddd; border-radius: 8px; padding: 5px 2px; }
+.primary { display: block; width: 100%; margin: 16px 0 6px; padding: 15px; border-radius: 14px; background: #5b2a86; color: #fff; font-size: 17px; font-weight: 600; }
+.primary:disabled { opacity: .5; }
+.statusbox { display: flex; align-items: center; gap: 12px; padding: 14px 0; }
+.statusbox .s { font-size: 19px; font-weight: 600; }
+.statusbox .d { font-size: 13px; color: #6b6b70; margin-top: 2px; }
+.pill { padding: 5px 10px; border-radius: 12px; font-size: 13px; background: #eeeef2; color: #333; }
+
+/* ---------- Fernbedienung (Modal) ---------- */
+.modal-bg { position: absolute; inset: 0; z-index: 20; background: rgba(0,0,0,.35); display: none; align-items: center; justify-content: center; padding: 16px; }
+.modal-bg.show { display: flex; }
+.remote-modal {
+  position: relative; width: min(92%, 360px); max-height: 88%;
+  background: rgba(38,40,44,.94); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  border-radius: 22px; padding: 26px 14px 22px; color: #fff; text-align: center;
+  box-shadow: 0 20px 60px rgba(0,0,0,.5);
+  overflow-y: auto;
+}
+.close { position: absolute; top: 10px; right: 12px; width: 36px; height: 36px; font-size: 26px; color: #ddd; font-weight: 300; }
+.remote-modal .pic { width: 130px; height: 150px; object-fit: cover; object-position: center 30%; margin: 4px auto 14px; display: block; -webkit-mask-image: radial-gradient(ellipse at center, #000 55%, transparent 75%); mask-image: radial-gradient(ellipse at center, #000 55%, transparent 75%); }
+.rgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 10px; margin-top: 6px; }
+.rbtn { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.rbtn .c { width: 64px; height: 64px; border-radius: 50%; background: rgba(255,255,255,.14); display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; }
+.rbtn .c.active { background: rgba(255,255,255,.9); color: #222; }
+.rbtn .c svg { width: 28px; height: 28px; }
+.rbtn .l { font-size: 13px; color: #e6e6e6; white-space: nowrap; hyphens: none; word-break: keep-all; }
+.sub { display: none; margin-top: 8px; }
+.sub.show { display: block; }
+.sub .title { font-size: 17px; font-weight: 600; margin-bottom: 12px; }
+.opts { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.opts button { min-width: 58px; height: 44px; padding: 0 14px; border-radius: 22px; background: rgba(255,255,255,.14); font-size: 16px; }
+.opts button.active { background: #fff; color: #222; }
+.back { margin-top: 16px; color: #cfcfcf; font-size: 15px; text-decoration: underline; }
+.fanrow { display: flex; align-items: center; justify-content: center; gap: 18px; }
+.fanrow .big { font-size: 44px; font-weight: 300; width: 90px; }
+.fanrow button { width: 48px; height: 48px; border-radius: 50%; background: rgba(255,255,255,.14); font-size: 26px; }
+
+/* ---------- Einstellungen / Toast ---------- */
+.toast { position: absolute; left: 50%; bottom: calc(var(--nav-h) + var(--sab) + 16px); transform: translateX(-50%); z-index: 30; background: rgba(20,20,22,.9); color: #fff; padding: 10px 16px; border-radius: 14px; font-size: 14px; opacity: 0; transition: opacity .25s; pointer-events: none; max-width: 90%; text-align: center; }
+.toast.show { opacity: 1; }
+.offline-banner { position: absolute; left: 12px; right: 12px; top: calc(var(--sat) + 8px); z-index: 9; background: rgba(200,50,43,.92); color: #fff; border-radius: 12px; padding: 8px 12px; font-size: 13px; text-align: center; display: none; }
+.offline-banner.show { display: block; }
+
+/* ---------- Querformat / flache Bildschirme: Kopf kompakt, Dach hoeher ---------- */
+@media (orientation: landscape) and (max-height: 900px), (max-height: 720px) {
+  .topbar { padding-top: calc(var(--sat) + 4px); }
+  .overall { top: calc(var(--sat) + 50px); }
+  .overall .big { font-size: 26px; line-height: 1.05; }
+  .overall .small { font-size: 12px; margin-top: 1px; }
+  /* Dach oben UND unten verankert: Dachspitze kann Kopfzeile/Innenluft nie ueberdecken */
+  .house { top: calc(var(--sat) + 104px); bottom: calc(var(--nav-h) + var(--sab)); height: auto; }
+  .house .content { top: 12%; padding-bottom: 6px; }
+  .wifi { margin-top: 0; width: 26px; height: 26px; }
+  .room { margin-top: 2px; }
+  .metrics { margin-top: 2px; }
+  .stage { margin: 4px 0; }
+}
+@media (orientation: landscape) and (max-height: 768px) {
+  .step { height: 124px; }
+}
+
+/* ---------- iPhone Hochformat mit Safe-Area: Dach knapp unter "Innenluft" halten ---------- */
+@media (orientation: portrait) and (max-width: 699px) {
+  .house { top: calc(var(--sat) + 127px); bottom: calc(var(--nav-h) + var(--sab)); height: auto; }
+}
+
+/* ---------- Breite Touch-Geraete (iPad): Inhalt mittig buendeln ---------- */
+@media (min-width: 700px) and (pointer: coarse) {
+  .stage, .controls { max-width: 500px; margin-left: auto; margin-right: auto; }
+  .page { padding-left: max(16px, calc((100% - 720px) / 2)); padding-right: max(16px, calc((100% - 720px) / 2)); }
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <svg class="skyline" viewBox="0 0 400 800" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="bFront" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--bld-front)" stop-opacity=".25"/><stop offset=".22" stop-color="var(--bld-front)" stop-opacity=".95"/><stop offset="1" stop-color="var(--bld-front)"/></linearGradient>
+      <linearGradient id="bSide" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--bld-side)" stop-opacity=".2"/><stop offset=".22" stop-color="var(--bld-side)" stop-opacity=".9"/><stop offset="1" stop-color="var(--bld-side)"/></linearGradient>
+      <linearGradient id="bBack" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--bld-back)" stop-opacity=".15"/><stop offset=".25" stop-color="var(--bld-back)" stop-opacity=".8"/><stop offset="1" stop-color="var(--bld-back)"/></linearGradient>
+      <linearGradient id="bLine" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--bld-line)" stop-opacity="0"/><stop offset=".25" stop-color="var(--bld-line)"/><stop offset="1" stop-color="var(--bld-line)"/></linearGradient>
+      <linearGradient id="bWin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--bld-win)" stop-opacity="0"/><stop offset=".2" stop-color="var(--bld-win)"/><stop offset="1" stop-color="var(--bld-win)"/></linearGradient>
+      <linearGradient id="bWinSoft" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--bld-win)" stop-opacity="0"/><stop offset=".25" stop-color="var(--bld-win)" stop-opacity=".6"/><stop offset="1" stop-color="var(--bld-win)" stop-opacity=".6"/></linearGradient>
+    </defs>
+    <g opacity="0.75">
+    <polygon points="150,70 186,70 186,820 150,820" fill="url(#bBack)"/>
+    <polygon points="186,70 194,65 194,815 186,820" fill="url(#bBack)"/>
+    <polygon points="150,70 158,65 194,65 186,70" fill="url(#bBack)" opacity=".55"/>
+    <path d="M150 98.8462H186 M186 98.8462L194 93.8462 M150 127.692H186 M186 127.692L194 122.692 M150 156.538H186 M186 156.538L194 151.538 M150 185.385H186 M186 185.385L194 180.385 M150 214.231H186 M186 214.231L194 209.231 M150 243.077H186 M186 243.077L194 238.077 M150 271.923H186 M186 271.923L194 266.923 M150 300.769H186 M186 300.769L194 295.769 M150 329.615H186 M186 329.615L194 324.615 M150 358.462H186 M186 358.462L194 353.462 M150 387.308H186 M186 387.308L194 382.308 M150 416.154H186 M186 416.154L194 411.154 M150 445H186 M186 445L194 440 M150 473.846H186 M186 473.846L194 468.846 M150 502.692H186 M186 502.692L194 497.692 M150 531.538H186 M186 531.538L194 526.538 M150 560.385H186 M186 560.385L194 555.385 M150 589.231H186 M186 589.231L194 584.231 M150 618.077H186 M186 618.077L194 613.077 M150 646.923H186 M186 646.923L194 641.923 M150 675.769H186 M186 675.769L194 670.769 M150 704.615H186 M186 704.615L194 699.615 M150 733.462H186 M186 733.462L194 728.462 M150 762.308H186 M186 762.308L194 757.308 M150 791.154H186 M186 791.154L194 786.154" stroke="url(#bLine)" stroke-width="1.1" fill="none" opacity=".55"/>
+    <g fill="url(#bWinSoft)" opacity=".55"><rect x="156.7" y="82.1" width="8" height="4" rx="0.5"/><rect x="171.3" y="82.1" width="8" height="4" rx="0.5"/><rect x="156.7" y="139.8" width="8" height="4" rx="0.5"/><rect x="171.3" y="139.8" width="8" height="4" rx="0.5"/><rect x="171.3" y="168.7" width="8" height="4" rx="0.5"/><rect x="171.3" y="197.5" width="8" height="4" rx="0.5"/><rect x="156.7" y="255.2" width="8" height="4" rx="0.5"/><rect x="156.7" y="284.0" width="8" height="4" rx="0.5"/><rect x="171.3" y="284.0" width="8" height="4" rx="0.5"/><rect x="156.7" y="341.7" width="8" height="4" rx="0.5"/><rect x="171.3" y="341.7" width="8" height="4" rx="0.5"/><rect x="171.3" y="399.4" width="8" height="4" rx="0.5"/><rect x="156.7" y="428.3" width="8" height="4" rx="0.5"/><rect x="171.3" y="428.3" width="8" height="4" rx="0.5"/><rect x="156.7" y="457.1" width="8" height="4" rx="0.5"/><rect x="156.7" y="486.0" width="8" height="4" rx="0.5"/><rect x="171.3" y="486.0" width="8" height="4" rx="0.5"/><rect x="171.3" y="514.8" width="8" height="4" rx="0.5"/><rect x="156.7" y="543.7" width="8" height="4" rx="0.5"/><rect x="171.3" y="572.5" width="8" height="4" rx="0.5"/><rect x="171.3" y="601.3" width="8" height="4" rx="0.5"/><rect x="156.7" y="630.2" width="8" height="4" rx="0.5"/><rect x="171.3" y="630.2" width="8" height="4" rx="0.5"/><rect x="156.7" y="659.0" width="8" height="4" rx="0.5"/><rect x="171.3" y="659.0" width="8" height="4" rx="0.5"/><rect x="156.7" y="716.7" width="8" height="4" rx="0.5"/><rect x="171.3" y="716.7" width="8" height="4" rx="0.5"/><rect x="156.7" y="745.6" width="8" height="4" rx="0.5"/><rect x="171.3" y="774.4" width="8" height="4" rx="0.5"/><rect x="171.3" y="803.3" width="8" height="4" rx="0.5"/></g>
+    <g fill="#f4ffd9" opacity=".75"><rect x="171.3" y="111.0" width="8" height="4" rx="0.5"/><rect x="156.7" y="168.7" width="8" height="4" rx="0.5"/><rect x="156.7" y="197.5" width="8" height="4" rx="0.5"/><rect x="156.7" y="226.3" width="8" height="4" rx="0.5"/><rect x="171.3" y="226.3" width="8" height="4" rx="0.5"/><rect x="171.3" y="370.6" width="8" height="4" rx="0.5"/><rect x="171.3" y="543.7" width="8" height="4" rx="0.5"/><rect x="156.7" y="572.5" width="8" height="4" rx="0.5"/></g>
+    </g>
+    <g opacity="0.75">
+    <polygon points="214,110 244,110 244,820 214,820" fill="url(#bBack)"/>
+    <polygon points="244,110 252,105 252,815 244,820" fill="url(#bBack)"/>
+    <polygon points="214,110 222,105 252,105 244,110" fill="url(#bBack)" opacity=".55"/>
+    <path d="M214 139.583H244 M244 139.583L252 134.583 M214 169.167H244 M244 169.167L252 164.167 M214 198.75H244 M244 198.75L252 193.75 M214 228.333H244 M244 228.333L252 223.333 M214 257.917H244 M244 257.917L252 252.917 M214 287.5H244 M244 287.5L252 282.5 M214 317.083H244 M244 317.083L252 312.083 M214 346.667H244 M244 346.667L252 341.667 M214 376.25H244 M244 376.25L252 371.25 M214 405.833H244 M244 405.833L252 400.833 M214 435.417H244 M244 435.417L252 430.417 M214 465H244 M244 465L252 460 M214 494.583H244 M244 494.583L252 489.583 M214 524.167H244 M244 524.167L252 519.167 M214 553.75H244 M244 553.75L252 548.75 M214 583.333H244 M244 583.333L252 578.333 M214 612.917H244 M244 612.917L252 607.917 M214 642.5H244 M244 642.5L252 637.5 M214 672.083H244 M244 672.083L252 667.083 M214 701.667H244 M244 701.667L252 696.667 M214 731.25H244 M244 731.25L252 726.25 M214 760.833H244 M244 760.833L252 755.833 M214 790.417H244 M244 790.417L252 785.417" stroke="url(#bLine)" stroke-width="1.1" fill="none" opacity=".55"/>
+    <g fill="url(#bWinSoft)" opacity=".55"><rect x="219.7" y="122.4" width="6.5" height="4" rx="0.5"/><rect x="219.7" y="152.0" width="6.5" height="4" rx="0.5"/><rect x="231.8" y="152.0" width="6.5" height="4" rx="0.5"/><rect x="231.8" y="211.2" width="6.5" height="4" rx="0.5"/><rect x="231.8" y="240.8" width="6.5" height="4" rx="0.5"/><rect x="231.8" y="270.3" width="6.5" height="4" rx="0.5"/><rect x="219.7" y="299.9" width="6.5" height="4" rx="0.5"/><rect x="231.8" y="299.9" width="6.5" height="4" rx="0.5"/><rect x="219.7" y="359.1" width="6.5" height="4" rx="0.5"/><rect x="231.8" y="447.8" width="6.5" height="4" rx="0.5"/><rect x="219.7" y="477.4" width="6.5" height="4" rx="0.5"/><rect x="231.8" y="507.0" width="6.5" height="4" rx="0.5"/><rect x="219.7" y="536.6" width="6.5" height="4" rx="0.5"/><rect x="231.8" y="536.6" width="6.5" height="4" rx="0.5"/><rect x="219.7" y="595.8" width="6.5" height="4" rx="0.5"/><rect x="231.8" y="595.8" width="6.5" height="4" rx="0.5"/><rect x="219.7" y="625.3" width="6.5" height="4" rx="0.5"/><rect x="231.8" y="654.9" width="6.5" height="4" rx="0.5"/><rect x="219.7" y="684.5" width="6.5" height="4" rx="0.5"/><rect x="219.7" y="743.7" width="6.5" height="4" rx="0.5"/><rect x="231.8" y="743.7" width="6.5" height="4" rx="0.5"/><rect x="219.7" y="773.3" width="6.5" height="4" rx="0.5"/><rect x="231.8" y="802.8" width="6.5" height="4" rx="0.5"/></g>
+    <g fill="#f4ffd9" opacity=".75"><rect x="219.7" y="181.6" width="6.5" height="4" rx="0.5"/><rect x="219.7" y="388.7" width="6.5" height="4" rx="0.5"/><rect x="219.7" y="507.0" width="6.5" height="4" rx="0.5"/><rect x="219.7" y="566.2" width="6.5" height="4" rx="0.5"/><rect x="219.7" y="654.9" width="6.5" height="4" rx="0.5"/></g>
+    </g>
+    <g opacity="0.75">
+    <polygon points="36,150 68,150 68,820 36,820" fill="url(#bBack)"/>
+    <polygon points="68,150 76,145 76,815 68,820" fill="url(#bBack)"/>
+    <polygon points="36,150 44,145 76,145 68,150" fill="url(#bBack)" opacity=".55"/>
+    <path d="M36 180.455H68 M68 180.455L76 175.455 M36 210.909H68 M68 210.909L76 205.909 M36 241.364H68 M68 241.364L76 236.364 M36 271.818H68 M68 271.818L76 266.818 M36 302.273H68 M68 302.273L76 297.273 M36 332.727H68 M68 332.727L76 327.727 M36 363.182H68 M68 363.182L76 358.182 M36 393.636H68 M68 393.636L76 388.636 M36 424.091H68 M68 424.091L76 419.091 M36 454.545H68 M68 454.545L76 449.545 M36 485H68 M68 485L76 480 M36 515.455H68 M68 515.455L76 510.455 M36 545.909H68 M68 545.909L76 540.909 M36 576.364H68 M68 576.364L76 571.364 M36 606.818H68 M68 606.818L76 601.818 M36 637.273H68 M68 637.273L76 632.273 M36 667.727H68 M68 667.727L76 662.727 M36 698.182H68 M68 698.182L76 693.182 M36 728.636H68 M68 728.636L76 723.636 M36 759.091H68 M68 759.091L76 754.091 M36 789.545H68 M68 789.545L76 784.545" stroke="url(#bLine)" stroke-width="1.1" fill="none" opacity=".55"/>
+    <g fill="url(#bWinSoft)" opacity=".55"><rect x="42.0" y="162.8" width="7" height="4" rx="0.5"/><rect x="55.0" y="162.8" width="7" height="4" rx="0.5"/><rect x="42.0" y="193.2" width="7" height="4" rx="0.5"/><rect x="55.0" y="193.2" width="7" height="4" rx="0.5"/><rect x="42.0" y="223.7" width="7" height="4" rx="0.5"/><rect x="55.0" y="223.7" width="7" height="4" rx="0.5"/><rect x="55.0" y="254.2" width="7" height="4" rx="0.5"/><rect x="42.0" y="284.6" width="7" height="4" rx="0.5"/><rect x="55.0" y="284.6" width="7" height="4" rx="0.5"/><rect x="42.0" y="345.5" width="7" height="4" rx="0.5"/><rect x="55.0" y="345.5" width="7" height="4" rx="0.5"/><rect x="42.0" y="467.3" width="7" height="4" rx="0.5"/><rect x="55.0" y="467.3" width="7" height="4" rx="0.5"/><rect x="42.0" y="497.8" width="7" height="4" rx="0.5"/><rect x="42.0" y="558.7" width="7" height="4" rx="0.5"/><rect x="55.0" y="558.7" width="7" height="4" rx="0.5"/><rect x="42.0" y="589.2" width="7" height="4" rx="0.5"/><rect x="55.0" y="619.6" width="7" height="4" rx="0.5"/><rect x="42.0" y="650.1" width="7" height="4" rx="0.5"/><rect x="55.0" y="650.1" width="7" height="4" rx="0.5"/><rect x="42.0" y="711.0" width="7" height="4" rx="0.5"/><rect x="55.0" y="711.0" width="7" height="4" rx="0.5"/><rect x="42.0" y="741.4" width="7" height="4" rx="0.5"/><rect x="55.0" y="741.4" width="7" height="4" rx="0.5"/><rect x="42.0" y="771.9" width="7" height="4" rx="0.5"/><rect x="55.0" y="771.9" width="7" height="4" rx="0.5"/></g>
+    <g fill="#f4ffd9" opacity=".75"><rect x="42.0" y="254.2" width="7" height="4" rx="0.5"/><rect x="55.0" y="376.0" width="7" height="4" rx="0.5"/><rect x="42.0" y="528.2" width="7" height="4" rx="0.5"/><rect x="55.0" y="528.2" width="7" height="4" rx="0.5"/><rect x="55.0" y="589.2" width="7" height="4" rx="0.5"/><rect x="42.0" y="619.6" width="7" height="4" rx="0.5"/><rect x="42.0" y="680.5" width="7" height="4" rx="0.5"/></g>
+    </g>
+    <g opacity="0.75">
+    <polygon points="330,130 364,130 364,820 330,820" fill="url(#bBack)"/>
+    <polygon points="364,130 372,125 372,815 364,820" fill="url(#bBack)"/>
+    <polygon points="330,130 338,125 372,125 364,130" fill="url(#bBack)" opacity=".55"/>
+    <path d="M330 160H364 M364 160L372 155 M330 190H364 M364 190L372 185 M330 220H364 M364 220L372 215 M330 250H364 M364 250L372 245 M330 280H364 M364 280L372 275 M330 310H364 M364 310L372 305 M330 340H364 M364 340L372 335 M330 370H364 M364 370L372 365 M330 400H364 M364 400L372 395 M330 430H364 M364 430L372 425 M330 460H364 M364 460L372 455 M330 490H364 M364 490L372 485 M330 520H364 M364 520L372 515 M330 550H364 M364 550L372 545 M330 580H364 M364 580L372 575 M330 610H364 M364 610L372 605 M330 640H364 M364 640L372 635 M330 670H364 M364 670L372 665 M330 700H364 M364 700L372 695 M330 730H364 M364 730L372 725 M330 760H364 M364 760L372 755 M330 790H364 M364 790L372 785" stroke="url(#bLine)" stroke-width="1.1" fill="none" opacity=".55"/>
+    <g fill="url(#bWinSoft)" opacity=".55"><rect x="336.3" y="142.6" width="7.5" height="4" rx="0.5"/><rect x="350.2" y="142.6" width="7.5" height="4" rx="0.5"/><rect x="350.2" y="172.6" width="7.5" height="4" rx="0.5"/><rect x="336.3" y="202.6" width="7.5" height="4" rx="0.5"/><rect x="350.2" y="202.6" width="7.5" height="4" rx="0.5"/><rect x="350.2" y="232.6" width="7.5" height="4" rx="0.5"/><rect x="336.3" y="292.6" width="7.5" height="4" rx="0.5"/><rect x="350.2" y="292.6" width="7.5" height="4" rx="0.5"/><rect x="336.3" y="322.6" width="7.5" height="4" rx="0.5"/><rect x="336.3" y="352.6" width="7.5" height="4" rx="0.5"/><rect x="336.3" y="412.6" width="7.5" height="4" rx="0.5"/><rect x="350.2" y="412.6" width="7.5" height="4" rx="0.5"/><rect x="336.3" y="442.6" width="7.5" height="4" rx="0.5"/><rect x="336.3" y="472.6" width="7.5" height="4" rx="0.5"/><rect x="336.3" y="502.6" width="7.5" height="4" rx="0.5"/><rect x="350.2" y="502.6" width="7.5" height="4" rx="0.5"/><rect x="336.3" y="622.6" width="7.5" height="4" rx="0.5"/><rect x="350.2" y="622.6" width="7.5" height="4" rx="0.5"/><rect x="336.3" y="652.6" width="7.5" height="4" rx="0.5"/><rect x="350.2" y="682.6" width="7.5" height="4" rx="0.5"/><rect x="336.3" y="712.6" width="7.5" height="4" rx="0.5"/><rect x="350.2" y="742.6" width="7.5" height="4" rx="0.5"/><rect x="350.2" y="802.6" width="7.5" height="4" rx="0.5"/></g>
+    <g fill="#f4ffd9" opacity=".75"><rect x="336.3" y="172.6" width="7.5" height="4" rx="0.5"/><rect x="336.3" y="262.6" width="7.5" height="4" rx="0.5"/><rect x="350.2" y="322.6" width="7.5" height="4" rx="0.5"/><rect x="350.2" y="652.6" width="7.5" height="4" rx="0.5"/><rect x="336.3" y="682.6" width="7.5" height="4" rx="0.5"/></g>
+    </g>
+    <g opacity="1.0">
+    <polygon points="-10,160 40,160 40,820 -10,820" fill="url(#bFront)"/>
+    <polygon points="40,160 49,155 49,815 40,820" fill="url(#bSide)"/>
+    <polygon points="-10,160 -1,155 49,155 40,160" fill="url(#bSide)" opacity=".55"/>
+    <path d="M-10 190H40 M40 190L49 185 M-10 220H40 M40 220L49 215 M-10 250H40 M40 250L49 245 M-10 280H40 M40 280L49 275 M-10 310H40 M40 310L49 305 M-10 340H40 M40 340L49 335 M-10 370H40 M40 370L49 365 M-10 400H40 M40 400L49 395 M-10 430H40 M40 430L49 425 M-10 460H40 M40 460L49 455 M-10 490H40 M40 490L49 485 M-10 520H40 M40 520L49 515 M-10 550H40 M40 550L49 545 M-10 580H40 M40 580L49 575 M-10 610H40 M40 610L49 605 M-10 640H40 M40 640L49 635 M-10 670H40 M40 670L49 665 M-10 700H40 M40 700L49 695 M-10 730H40 M40 730L49 725 M-10 760H40 M40 760L49 755 M-10 790H40 M40 790L49 785" stroke="url(#bLine)" stroke-width="1.1" fill="none" opacity=".55"/>
+    <g fill="url(#bWin)" opacity=".55"><rect x="-4.8" y="172.6" width="6" height="4" rx="0.5"/><rect x="6.4" y="172.6" width="6" height="4" rx="0.5"/><rect x="17.6" y="172.6" width="6" height="4" rx="0.5"/><rect x="28.8" y="172.6" width="6" height="4" rx="0.5"/><rect x="28.8" y="202.6" width="6" height="4" rx="0.5"/><rect x="28.8" y="262.6" width="6" height="4" rx="0.5"/><rect x="-4.8" y="292.6" width="6" height="4" rx="0.5"/><rect x="17.6" y="292.6" width="6" height="4" rx="0.5"/><rect x="6.4" y="322.6" width="6" height="4" rx="0.5"/><rect x="17.6" y="322.6" width="6" height="4" rx="0.5"/><rect x="6.4" y="352.6" width="6" height="4" rx="0.5"/><rect x="17.6" y="352.6" width="6" height="4" rx="0.5"/><rect x="28.8" y="352.6" width="6" height="4" rx="0.5"/><rect x="17.6" y="382.6" width="6" height="4" rx="0.5"/><rect x="17.6" y="412.6" width="6" height="4" rx="0.5"/><rect x="28.8" y="412.6" width="6" height="4" rx="0.5"/><rect x="-4.8" y="442.6" width="6" height="4" rx="0.5"/><rect x="-4.8" y="472.6" width="6" height="4" rx="0.5"/><rect x="17.6" y="472.6" width="6" height="4" rx="0.5"/><rect x="6.4" y="502.6" width="6" height="4" rx="0.5"/><rect x="17.6" y="502.6" width="6" height="4" rx="0.5"/><rect x="28.8" y="502.6" width="6" height="4" rx="0.5"/><rect x="-4.8" y="532.6" width="6" height="4" rx="0.5"/><rect x="6.4" y="532.6" width="6" height="4" rx="0.5"/><rect x="17.6" y="532.6" width="6" height="4" rx="0.5"/><rect x="28.8" y="532.6" width="6" height="4" rx="0.5"/><rect x="-4.8" y="562.6" width="6" height="4" rx="0.5"/><rect x="17.6" y="562.6" width="6" height="4" rx="0.5"/><rect x="28.8" y="562.6" width="6" height="4" rx="0.5"/><rect x="-4.8" y="592.6" width="6" height="4" rx="0.5"/><rect x="17.6" y="592.6" width="6" height="4" rx="0.5"/><rect x="-4.8" y="622.6" width="6" height="4" rx="0.5"/><rect x="6.4" y="622.6" width="6" height="4" rx="0.5"/><rect x="17.6" y="622.6" width="6" height="4" rx="0.5"/><rect x="-4.8" y="652.6" width="6" height="4" rx="0.5"/><rect x="6.4" y="652.6" width="6" height="4" rx="0.5"/><rect x="-4.8" y="682.6" width="6" height="4" rx="0.5"/><rect x="6.4" y="682.6" width="6" height="4" rx="0.5"/><rect x="28.8" y="682.6" width="6" height="4" rx="0.5"/><rect x="-4.8" y="712.6" width="6" height="4" rx="0.5"/><rect x="6.4" y="712.6" width="6" height="4" rx="0.5"/><rect x="17.6" y="712.6" width="6" height="4" rx="0.5"/><rect x="-4.8" y="742.6" width="6" height="4" rx="0.5"/><rect x="6.4" y="742.6" width="6" height="4" rx="0.5"/><rect x="17.6" y="742.6" width="6" height="4" rx="0.5"/><rect x="28.8" y="742.6" width="6" height="4" rx="0.5"/><rect x="6.4" y="772.6" width="6" height="4" rx="0.5"/><rect x="17.6" y="772.6" width="6" height="4" rx="0.5"/><rect x="6.4" y="802.6" width="6" height="4" rx="0.5"/><rect x="17.6" y="802.6" width="6" height="4" rx="0.5"/><rect x="28.8" y="802.6" width="6" height="4" rx="0.5"/></g>
+    <g fill="#f4ffd9" opacity=".75"><rect x="17.6" y="232.6" width="6" height="4" rx="0.5"/><rect x="6.4" y="442.6" width="6" height="4" rx="0.5"/><rect x="28.8" y="622.6" width="6" height="4" rx="0.5"/><rect x="17.6" y="652.6" width="6" height="4" rx="0.5"/></g>
+    </g>
+    <g opacity="1.0">
+    <polygon points="54,80 92,80 92,820 54,820" fill="url(#bFront)"/>
+    <polygon points="92,80 101,75 101,815 92,820" fill="url(#bSide)"/>
+    <polygon points="54,80 63,75 101,75 92,80" fill="url(#bSide)" opacity=".55"/>
+    <path d="M54 108.462H92 M92 108.462L101 103.462 M54 136.923H92 M92 136.923L101 131.923 M54 165.385H92 M92 165.385L101 160.385 M54 193.846H92 M92 193.846L101 188.846 M54 222.308H92 M92 222.308L101 217.308 M54 250.769H92 M92 250.769L101 245.769 M54 279.231H92 M92 279.231L101 274.231 M54 307.692H92 M92 307.692L101 302.692 M54 336.154H92 M92 336.154L101 331.154 M54 364.615H92 M92 364.615L101 359.615 M54 393.077H92 M92 393.077L101 388.077 M54 421.538H92 M92 421.538L101 416.538 M54 450H92 M92 450L101 445 M54 478.462H92 M92 478.462L101 473.462 M54 506.923H92 M92 506.923L101 501.923 M54 535.385H92 M92 535.385L101 530.385 M54 563.846H92 M92 563.846L101 558.846 M54 592.308H92 M92 592.308L101 587.308 M54 620.769H92 M92 620.769L101 615.769 M54 649.231H92 M92 649.231L101 644.231 M54 677.692H92 M92 677.692L101 672.692 M54 706.154H92 M92 706.154L101 701.154 M54 734.615H92 M92 734.615L101 729.615 M54 763.077H92 M92 763.077L101 758.077 M54 791.538H92 M92 791.538L101 786.538" stroke="url(#bLine)" stroke-width="1.1" fill="none" opacity=".55"/>
+    <g fill="url(#bWin)" opacity=".55"><rect x="59.0" y="92.0" width="6" height="4" rx="0.5"/><rect x="81.0" y="92.0" width="6" height="4" rx="0.5"/><rect x="59.0" y="120.4" width="6" height="4" rx="0.5"/><rect x="70.0" y="120.4" width="6" height="4" rx="0.5"/><rect x="59.0" y="177.3" width="6" height="4" rx="0.5"/><rect x="70.0" y="177.3" width="6" height="4" rx="0.5"/><rect x="70.0" y="205.8" width="6" height="4" rx="0.5"/><rect x="81.0" y="205.8" width="6" height="4" rx="0.5"/><rect x="59.0" y="234.3" width="6" height="4" rx="0.5"/><rect x="81.0" y="234.3" width="6" height="4" rx="0.5"/><rect x="70.0" y="291.2" width="6" height="4" rx="0.5"/><rect x="70.0" y="319.6" width="6" height="4" rx="0.5"/><rect x="70.0" y="348.1" width="6" height="4" rx="0.5"/><rect x="59.0" y="376.6" width="6" height="4" rx="0.5"/><rect x="70.0" y="376.6" width="6" height="4" rx="0.5"/><rect x="70.0" y="405.0" width="6" height="4" rx="0.5"/><rect x="81.0" y="405.0" width="6" height="4" rx="0.5"/><rect x="59.0" y="433.5" width="6" height="4" rx="0.5"/><rect x="70.0" y="433.5" width="6" height="4" rx="0.5"/><rect x="81.0" y="433.5" width="6" height="4" rx="0.5"/><rect x="59.0" y="462.0" width="6" height="4" rx="0.5"/><rect x="59.0" y="490.4" width="6" height="4" rx="0.5"/><rect x="70.0" y="490.4" width="6" height="4" rx="0.5"/><rect x="59.0" y="518.9" width="6" height="4" rx="0.5"/><rect x="81.0" y="518.9" width="6" height="4" rx="0.5"/><rect x="70.0" y="575.8" width="6" height="4" rx="0.5"/><rect x="81.0" y="575.8" width="6" height="4" rx="0.5"/><rect x="81.0" y="604.3" width="6" height="4" rx="0.5"/><rect x="59.0" y="632.7" width="6" height="4" rx="0.5"/><rect x="70.0" y="632.7" width="6" height="4" rx="0.5"/><rect x="70.0" y="661.2" width="6" height="4" rx="0.5"/><rect x="81.0" y="661.2" width="6" height="4" rx="0.5"/><rect x="70.0" y="689.6" width="6" height="4" rx="0.5"/><rect x="59.0" y="746.6" width="6" height="4" rx="0.5"/></g>
+    <g fill="#f4ffd9" opacity=".75"><rect x="70.0" y="234.3" width="6" height="4" rx="0.5"/><rect x="59.0" y="262.7" width="6" height="4" rx="0.5"/><rect x="81.0" y="462.0" width="6" height="4" rx="0.5"/><rect x="81.0" y="490.4" width="6" height="4" rx="0.5"/><rect x="59.0" y="547.3" width="6" height="4" rx="0.5"/><rect x="59.0" y="604.3" width="6" height="4" rx="0.5"/><rect x="59.0" y="718.1" width="6" height="4" rx="0.5"/><rect x="70.0" y="718.1" width="6" height="4" rx="0.5"/><rect x="70.0" y="746.6" width="6" height="4" rx="0.5"/><rect x="81.0" y="775.0" width="6" height="4" rx="0.5"/><rect x="70.0" y="803.5" width="6" height="4" rx="0.5"/></g>
+    </g>
+    <g opacity="1.0">
+    <polygon points="102,200 146,200 146,820 102,820" fill="url(#bFront)"/>
+    <polygon points="146,200 155,195 155,815 146,820" fill="url(#bSide)"/>
+    <polygon points="102,200 111,195 155,195 146,200" fill="url(#bSide)" opacity=".55"/>
+    <path d="M102 231H146 M146 231L155 226 M102 262H146 M146 262L155 257 M102 293H146 M146 293L155 288 M102 324H146 M146 324L155 319 M102 355H146 M146 355L155 350 M102 386H146 M146 386L155 381 M102 417H146 M146 417L155 412 M102 448H146 M146 448L155 443 M102 479H146 M146 479L155 474 M102 510H146 M146 510L155 505 M102 541H146 M146 541L155 536 M102 572H146 M146 572L155 567 M102 603H146 M146 603L155 598 M102 634H146 M146 634L155 629 M102 665H146 M146 665L155 660 M102 696H146 M146 696L155 691 M102 727H146 M146 727L155 722 M102 758H146 M146 758L155 753 M102 789H146 M146 789L155 784" stroke="url(#bLine)" stroke-width="1.1" fill="none" opacity=".55"/>
+    <g fill="url(#bWin)" opacity=".55"><rect x="107.8" y="213.0" width="7" height="4" rx="0.5"/><rect x="120.5" y="213.0" width="7" height="4" rx="0.5"/><rect x="133.2" y="213.0" width="7" height="4" rx="0.5"/><rect x="120.5" y="244.0" width="7" height="4" rx="0.5"/><rect x="133.2" y="244.0" width="7" height="4" rx="0.5"/><rect x="107.8" y="275.0" width="7" height="4" rx="0.5"/><rect x="120.5" y="275.0" width="7" height="4" rx="0.5"/><rect x="133.2" y="275.0" width="7" height="4" rx="0.5"/><rect x="107.8" y="306.0" width="7" height="4" rx="0.5"/><rect x="133.2" y="306.0" width="7" height="4" rx="0.5"/><rect x="107.8" y="337.0" width="7" height="4" rx="0.5"/><rect x="120.5" y="337.0" width="7" height="4" rx="0.5"/><rect x="107.8" y="368.0" width="7" height="4" rx="0.5"/><rect x="120.5" y="368.0" width="7" height="4" rx="0.5"/><rect x="133.2" y="368.0" width="7" height="4" rx="0.5"/><rect x="107.8" y="399.0" width="7" height="4" rx="0.5"/><rect x="133.2" y="399.0" width="7" height="4" rx="0.5"/><rect x="133.2" y="430.0" width="7" height="4" rx="0.5"/><rect x="107.8" y="461.0" width="7" height="4" rx="0.5"/><rect x="120.5" y="461.0" width="7" height="4" rx="0.5"/><rect x="107.8" y="492.0" width="7" height="4" rx="0.5"/><rect x="133.2" y="492.0" width="7" height="4" rx="0.5"/><rect x="107.8" y="523.0" width="7" height="4" rx="0.5"/><rect x="133.2" y="523.0" width="7" height="4" rx="0.5"/><rect x="107.8" y="554.0" width="7" height="4" rx="0.5"/><rect x="107.8" y="585.0" width="7" height="4" rx="0.5"/><rect x="120.5" y="616.0" width="7" height="4" rx="0.5"/><rect x="133.2" y="616.0" width="7" height="4" rx="0.5"/><rect x="120.5" y="647.0" width="7" height="4" rx="0.5"/><rect x="120.5" y="678.0" width="7" height="4" rx="0.5"/><rect x="133.2" y="678.0" width="7" height="4" rx="0.5"/><rect x="120.5" y="740.0" width="7" height="4" rx="0.5"/><rect x="133.2" y="740.0" width="7" height="4" rx="0.5"/><rect x="107.8" y="771.0" width="7" height="4" rx="0.5"/><rect x="120.5" y="771.0" width="7" height="4" rx="0.5"/><rect x="133.2" y="771.0" width="7" height="4" rx="0.5"/><rect x="107.8" y="802.0" width="7" height="4" rx="0.5"/><rect x="120.5" y="802.0" width="7" height="4" rx="0.5"/></g>
+    <g fill="#f4ffd9" opacity=".75"><rect x="120.5" y="306.0" width="7" height="4" rx="0.5"/><rect x="120.5" y="399.0" width="7" height="4" rx="0.5"/><rect x="107.8" y="430.0" width="7" height="4" rx="0.5"/><rect x="107.8" y="647.0" width="7" height="4" rx="0.5"/><rect x="133.2" y="647.0" width="7" height="4" rx="0.5"/><rect x="107.8" y="709.0" width="7" height="4" rx="0.5"/></g>
+    </g>
+    <g opacity="1.0">
+    <polygon points="250,120 296,120 296,820 250,820" fill="url(#bFront)"/>
+    <polygon points="296,120 305,115 305,815 296,820" fill="url(#bSide)"/>
+    <polygon points="250,120 259,115 305,115 296,120" fill="url(#bSide)" opacity=".55"/>
+    <path d="M250 149.167H296 M296 149.167L305 144.167 M250 178.333H296 M296 178.333L305 173.333 M250 207.5H296 M296 207.5L305 202.5 M250 236.667H296 M296 236.667L305 231.667 M250 265.833H296 M296 265.833L305 260.833 M250 295H296 M296 295L305 290 M250 324.167H296 M296 324.167L305 319.167 M250 353.333H296 M296 353.333L305 348.333 M250 382.5H296 M296 382.5L305 377.5 M250 411.667H296 M296 411.667L305 406.667 M250 440.833H296 M296 440.833L305 435.833 M250 470H296 M296 470L305 465 M250 499.167H296 M296 499.167L305 494.167 M250 528.333H296 M296 528.333L305 523.333 M250 557.5H296 M296 557.5L305 552.5 M250 586.667H296 M296 586.667L305 581.667 M250 615.833H296 M296 615.833L305 610.833 M250 645H296 M296 645L305 640 M250 674.167H296 M296 674.167L305 669.167 M250 703.333H296 M296 703.333L305 698.333 M250 732.5H296 M296 732.5L305 727.5 M250 761.667H296 M296 761.667L305 756.667 M250 790.833H296 M296 790.833L305 785.833" stroke="url(#bLine)" stroke-width="1.1" fill="none" opacity=".55"/>
+    <g fill="url(#bWin)" opacity=".55"><rect x="269.3" y="132.2" width="7.3" height="4" rx="0.5"/><rect x="282.7" y="132.2" width="7.3" height="4" rx="0.5"/><rect x="269.3" y="161.4" width="7.3" height="4" rx="0.5"/><rect x="282.7" y="161.4" width="7.3" height="4" rx="0.5"/><rect x="269.3" y="190.6" width="7.3" height="4" rx="0.5"/><rect x="282.7" y="190.6" width="7.3" height="4" rx="0.5"/><rect x="256.0" y="219.8" width="7.3" height="4" rx="0.5"/><rect x="269.3" y="219.8" width="7.3" height="4" rx="0.5"/><rect x="282.7" y="219.8" width="7.3" height="4" rx="0.5"/><rect x="269.3" y="248.9" width="7.3" height="4" rx="0.5"/><rect x="256.0" y="278.1" width="7.3" height="4" rx="0.5"/><rect x="256.0" y="307.2" width="7.3" height="4" rx="0.5"/><rect x="269.3" y="307.2" width="7.3" height="4" rx="0.5"/><rect x="282.7" y="307.2" width="7.3" height="4" rx="0.5"/><rect x="256.0" y="336.4" width="7.3" height="4" rx="0.5"/><rect x="282.7" y="365.6" width="7.3" height="4" rx="0.5"/><rect x="256.0" y="394.8" width="7.3" height="4" rx="0.5"/><rect x="282.7" y="394.8" width="7.3" height="4" rx="0.5"/><rect x="282.7" y="482.2" width="7.3" height="4" rx="0.5"/><rect x="256.0" y="511.4" width="7.3" height="4" rx="0.5"/><rect x="269.3" y="511.4" width="7.3" height="4" rx="0.5"/><rect x="282.7" y="540.6" width="7.3" height="4" rx="0.5"/><rect x="256.0" y="598.9" width="7.3" height="4" rx="0.5"/><rect x="282.7" y="598.9" width="7.3" height="4" rx="0.5"/><rect x="256.0" y="628.1" width="7.3" height="4" rx="0.5"/><rect x="269.3" y="628.1" width="7.3" height="4" rx="0.5"/><rect x="256.0" y="657.2" width="7.3" height="4" rx="0.5"/><rect x="269.3" y="686.4" width="7.3" height="4" rx="0.5"/><rect x="282.7" y="715.6" width="7.3" height="4" rx="0.5"/><rect x="256.0" y="744.8" width="7.3" height="4" rx="0.5"/><rect x="269.3" y="773.9" width="7.3" height="4" rx="0.5"/><rect x="256.0" y="803.1" width="7.3" height="4" rx="0.5"/><rect x="282.7" y="803.1" width="7.3" height="4" rx="0.5"/></g>
+    <g fill="#f4ffd9" opacity=".75"><rect x="256.0" y="190.6" width="7.3" height="4" rx="0.5"/><rect x="256.0" y="248.9" width="7.3" height="4" rx="0.5"/><rect x="282.7" y="248.9" width="7.3" height="4" rx="0.5"/><rect x="269.3" y="278.1" width="7.3" height="4" rx="0.5"/><rect x="282.7" y="278.1" width="7.3" height="4" rx="0.5"/><rect x="282.7" y="423.9" width="7.3" height="4" rx="0.5"/><rect x="269.3" y="598.9" width="7.3" height="4" rx="0.5"/><rect x="282.7" y="686.4" width="7.3" height="4" rx="0.5"/><rect x="282.7" y="744.8" width="7.3" height="4" rx="0.5"/><rect x="282.7" y="773.9" width="7.3" height="4" rx="0.5"/></g>
+    </g>
+    <g opacity="1.0">
+    <polygon points="306,60 342,60 342,820 306,820" fill="url(#bFront)"/>
+    <polygon points="342,60 351,55 351,815 342,820" fill="url(#bSide)"/>
+    <polygon points="306,60 315,55 351,55 342,60" fill="url(#bSide)" opacity=".55"/>
+    <path d="M306 87.1429H342 M342 87.1429L351 82.1429 M306 114.286H342 M342 114.286L351 109.286 M306 141.429H342 M342 141.429L351 136.429 M306 168.571H342 M342 168.571L351 163.571 M306 195.714H342 M342 195.714L351 190.714 M306 222.857H342 M342 222.857L351 217.857 M306 250H342 M342 250L351 245 M306 277.143H342 M342 277.143L351 272.143 M306 304.286H342 M342 304.286L351 299.286 M306 331.429H342 M342 331.429L351 326.429 M306 358.571H342 M342 358.571L351 353.571 M306 385.714H342 M342 385.714L351 380.714 M306 412.857H342 M342 412.857L351 407.857 M306 440H342 M342 440L351 435 M306 467.143H342 M342 467.143L351 462.143 M306 494.286H342 M342 494.286L351 489.286 M306 521.429H342 M342 521.429L351 516.429 M306 548.571H342 M342 548.571L351 543.571 M306 575.714H342 M342 575.714L351 570.714 M306 602.857H342 M342 602.857L351 597.857 M306 630H342 M342 630L351 625 M306 657.143H342 M342 657.143L351 652.143 M306 684.286H342 M342 684.286L351 679.286 M306 711.429H342 M342 711.429L351 706.429 M306 738.571H342 M342 738.571L351 733.571 M306 765.714H342 M342 765.714L351 760.714 M306 792.857H342 M342 792.857L351 787.857" stroke="url(#bLine)" stroke-width="1.1" fill="none" opacity=".55"/>
+    <g fill="url(#bWin)" opacity=".55"><rect x="331.6" y="71.4" width="5.5" height="4" rx="0.5"/><rect x="310.9" y="98.5" width="5.5" height="4" rx="0.5"/><rect x="321.2" y="98.5" width="5.5" height="4" rx="0.5"/><rect x="321.2" y="125.7" width="5.5" height="4" rx="0.5"/><rect x="321.2" y="152.8" width="5.5" height="4" rx="0.5"/><rect x="331.6" y="152.8" width="5.5" height="4" rx="0.5"/><rect x="321.2" y="180.0" width="5.5" height="4" rx="0.5"/><rect x="331.6" y="180.0" width="5.5" height="4" rx="0.5"/><rect x="331.6" y="207.1" width="5.5" height="4" rx="0.5"/><rect x="310.9" y="261.4" width="5.5" height="4" rx="0.5"/><rect x="321.2" y="261.4" width="5.5" height="4" rx="0.5"/><rect x="331.6" y="261.4" width="5.5" height="4" rx="0.5"/><rect x="310.9" y="288.5" width="5.5" height="4" rx="0.5"/><rect x="321.2" y="288.5" width="5.5" height="4" rx="0.5"/><rect x="310.9" y="315.7" width="5.5" height="4" rx="0.5"/><rect x="321.2" y="342.8" width="5.5" height="4" rx="0.5"/><rect x="321.2" y="370.0" width="5.5" height="4" rx="0.5"/><rect x="331.6" y="370.0" width="5.5" height="4" rx="0.5"/><rect x="310.9" y="397.1" width="5.5" height="4" rx="0.5"/><rect x="331.6" y="397.1" width="5.5" height="4" rx="0.5"/><rect x="310.9" y="424.3" width="5.5" height="4" rx="0.5"/><rect x="321.2" y="424.3" width="5.5" height="4" rx="0.5"/><rect x="331.6" y="424.3" width="5.5" height="4" rx="0.5"/><rect x="321.2" y="451.4" width="5.5" height="4" rx="0.5"/><rect x="310.9" y="478.5" width="5.5" height="4" rx="0.5"/><rect x="310.9" y="505.7" width="5.5" height="4" rx="0.5"/><rect x="331.6" y="505.7" width="5.5" height="4" rx="0.5"/><rect x="331.6" y="532.8" width="5.5" height="4" rx="0.5"/><rect x="310.9" y="560.0" width="5.5" height="4" rx="0.5"/><rect x="321.2" y="560.0" width="5.5" height="4" rx="0.5"/><rect x="331.6" y="560.0" width="5.5" height="4" rx="0.5"/><rect x="310.9" y="587.1" width="5.5" height="4" rx="0.5"/><rect x="321.2" y="587.1" width="5.5" height="4" rx="0.5"/><rect x="310.9" y="641.4" width="5.5" height="4" rx="0.5"/><rect x="321.2" y="668.5" width="5.5" height="4" rx="0.5"/><rect x="331.6" y="668.5" width="5.5" height="4" rx="0.5"/><rect x="310.9" y="695.7" width="5.5" height="4" rx="0.5"/><rect x="331.6" y="695.7" width="5.5" height="4" rx="0.5"/><rect x="310.9" y="722.8" width="5.5" height="4" rx="0.5"/><rect x="321.2" y="722.8" width="5.5" height="4" rx="0.5"/><rect x="331.6" y="722.8" width="5.5" height="4" rx="0.5"/><rect x="321.2" y="750.0" width="5.5" height="4" rx="0.5"/><rect x="310.9" y="777.1" width="5.5" height="4" rx="0.5"/><rect x="331.6" y="777.1" width="5.5" height="4" rx="0.5"/><rect x="310.9" y="804.3" width="5.5" height="4" rx="0.5"/><rect x="321.2" y="804.3" width="5.5" height="4" rx="0.5"/><rect x="331.6" y="804.3" width="5.5" height="4" rx="0.5"/></g>
+    <g fill="#f4ffd9" opacity=".75"><rect x="310.9" y="152.8" width="5.5" height="4" rx="0.5"/><rect x="310.9" y="207.1" width="5.5" height="4" rx="0.5"/><rect x="321.2" y="207.1" width="5.5" height="4" rx="0.5"/><rect x="310.9" y="342.8" width="5.5" height="4" rx="0.5"/><rect x="310.9" y="532.8" width="5.5" height="4" rx="0.5"/><rect x="321.2" y="532.8" width="5.5" height="4" rx="0.5"/><rect x="310.9" y="614.3" width="5.5" height="4" rx="0.5"/><rect x="310.9" y="750.0" width="5.5" height="4" rx="0.5"/></g>
+    </g>
+    <g opacity="1.0">
+    <polygon points="352,170 406,170 406,820 352,820" fill="url(#bFront)"/>
+    <polygon points="406,170 415,165 415,815 406,820" fill="url(#bSide)"/>
+    <polygon points="352,170 361,165 415,165 406,170" fill="url(#bSide)" opacity=".55"/>
+    <path d="M352 199.545H406 M406 199.545L415 194.545 M352 229.091H406 M406 229.091L415 224.091 M352 258.636H406 M406 258.636L415 253.636 M352 288.182H406 M406 288.182L415 283.182 M352 317.727H406 M406 317.727L415 312.727 M352 347.273H406 M406 347.273L415 342.273 M352 376.818H406 M406 376.818L415 371.818 M352 406.364H406 M406 406.364L415 401.364 M352 435.909H406 M406 435.909L415 430.909 M352 465.455H406 M406 465.455L415 460.455 M352 495H406 M406 495L415 490 M352 524.545H406 M406 524.545L415 519.545 M352 554.091H406 M406 554.091L415 549.091 M352 583.636H406 M406 583.636L415 578.636 M352 613.182H406 M406 613.182L415 608.182 M352 642.727H406 M406 642.727L415 637.727 M352 672.273H406 M406 672.273L415 667.273 M352 701.818H406 M406 701.818L415 696.818 M352 731.364H406 M406 731.364L415 726.364 M352 760.909H406 M406 760.909L415 755.909 M352 790.455H406 M406 790.455L415 785.455" stroke="url(#bLine)" stroke-width="1.1" fill="none" opacity=".55"/>
+    <g fill="url(#bWin)" opacity=".55"><rect x="357.5" y="182.4" width="6.6" height="4" rx="0.5"/><rect x="393.9" y="212.0" width="6.6" height="4" rx="0.5"/><rect x="393.9" y="241.5" width="6.6" height="4" rx="0.5"/><rect x="381.8" y="271.0" width="6.6" height="4" rx="0.5"/><rect x="369.6" y="300.6" width="6.6" height="4" rx="0.5"/><rect x="381.8" y="300.6" width="6.6" height="4" rx="0.5"/><rect x="393.9" y="300.6" width="6.6" height="4" rx="0.5"/><rect x="357.5" y="330.1" width="6.6" height="4" rx="0.5"/><rect x="393.9" y="330.1" width="6.6" height="4" rx="0.5"/><rect x="369.6" y="359.7" width="6.6" height="4" rx="0.5"/><rect x="381.8" y="359.7" width="6.6" height="4" rx="0.5"/><rect x="393.9" y="359.7" width="6.6" height="4" rx="0.5"/><rect x="357.5" y="389.2" width="6.6" height="4" rx="0.5"/><rect x="369.6" y="389.2" width="6.6" height="4" rx="0.5"/><rect x="381.8" y="389.2" width="6.6" height="4" rx="0.5"/><rect x="357.5" y="418.8" width="6.6" height="4" rx="0.5"/><rect x="369.6" y="418.8" width="6.6" height="4" rx="0.5"/><rect x="357.5" y="448.3" width="6.6" height="4" rx="0.5"/><rect x="369.6" y="448.3" width="6.6" height="4" rx="0.5"/><rect x="381.8" y="448.3" width="6.6" height="4" rx="0.5"/><rect x="357.5" y="477.9" width="6.6" height="4" rx="0.5"/><rect x="381.8" y="477.9" width="6.6" height="4" rx="0.5"/><rect x="393.9" y="477.9" width="6.6" height="4" rx="0.5"/><rect x="357.5" y="507.4" width="6.6" height="4" rx="0.5"/><rect x="393.9" y="507.4" width="6.6" height="4" rx="0.5"/><rect x="357.5" y="537.0" width="6.6" height="4" rx="0.5"/><rect x="369.6" y="537.0" width="6.6" height="4" rx="0.5"/><rect x="381.8" y="537.0" width="6.6" height="4" rx="0.5"/><rect x="393.9" y="537.0" width="6.6" height="4" rx="0.5"/><rect x="369.6" y="566.5" width="6.6" height="4" rx="0.5"/><rect x="393.9" y="566.5" width="6.6" height="4" rx="0.5"/><rect x="357.5" y="596.0" width="6.6" height="4" rx="0.5"/><rect x="393.9" y="596.0" width="6.6" height="4" rx="0.5"/><rect x="357.5" y="625.6" width="6.6" height="4" rx="0.5"/><rect x="369.6" y="625.6" width="6.6" height="4" rx="0.5"/><rect x="381.8" y="625.6" width="6.6" height="4" rx="0.5"/><rect x="393.9" y="625.6" width="6.6" height="4" rx="0.5"/><rect x="393.9" y="684.7" width="6.6" height="4" rx="0.5"/><rect x="357.5" y="714.2" width="6.6" height="4" rx="0.5"/><rect x="381.8" y="714.2" width="6.6" height="4" rx="0.5"/><rect x="393.9" y="743.8" width="6.6" height="4" rx="0.5"/><rect x="357.5" y="773.3" width="6.6" height="4" rx="0.5"/><rect x="369.6" y="773.3" width="6.6" height="4" rx="0.5"/><rect x="381.8" y="773.3" width="6.6" height="4" rx="0.5"/></g>
+    <g fill="#f4ffd9" opacity=".75"><rect x="369.6" y="241.5" width="6.6" height="4" rx="0.5"/><rect x="393.9" y="271.0" width="6.6" height="4" rx="0.5"/><rect x="393.9" y="448.3" width="6.6" height="4" rx="0.5"/><rect x="369.6" y="477.9" width="6.6" height="4" rx="0.5"/><rect x="357.5" y="566.5" width="6.6" height="4" rx="0.5"/><rect x="393.9" y="655.1" width="6.6" height="4" rx="0.5"/><rect x="357.5" y="684.7" width="6.6" height="4" rx="0.5"/><rect x="369.6" y="714.2" width="6.6" height="4" rx="0.5"/></g>
+    </g>
+  </svg>
+
+  <div class="topbar" id="topbar">
+    <div class="side"></div>
+    <div class="home"><span id="homeName">AirPurifier Control</span><span class="conn-dot" id="connDot" title="Verbindung"></span></div>
+    <div class="side"><button class="iconbtn" id="gearBtn" aria-label="Einstellungen"><svg viewBox="0 0 24 24" fill="none" stroke="#1f5a36" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div>
+  </div>
+  <div class="overall" id="overall" role="button" aria-label="Außenluft anzeigen"><div class="big" id="overallLabel">–</div><div class="small" id="overallSmall">Innenluft</div></div>
+
+  <!-- Aussenluft (konfigurierter Ort, Daten: Open-Meteo.com) -->
+  <div class="outdoor-panel" id="outdoorPanel" aria-hidden="true">
+    <div class="op-row">
+      <div class="op-col"><div class="op-k">PM2.5</div><div class="op-v"><span id="oPm25">–</span><small>µg/m³</small></div></div>
+      <div class="op-col"><div class="op-k">PM10</div><div class="op-v"><span id="oPm10">–</span><small>µg/m³</small></div></div>
+      <div class="op-col"><div class="op-k">NO₂</div><div class="op-v"><span id="oNo2">–</span><small>µg/m³</small></div></div>
+    </div>
+    <div class="op-pollen">
+      <div class="op-k">Pollen</div>
+      <div class="op-pv"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c-3.6 0-6.5 2.8-6.5 6.3 0 2.4 1.4 4.5 3.4 5.6-.3.5-.4 1-.4 1.6H6v1.6h2.5V21h1.8v-3.9H13V21h1.8v-3.9H18v-1.6h-2.6c0-.6-.1-1.1-.4-1.6 2-1.1 3.5-3.2 3.5-5.6C18.5 4.8 15.6 2 12 2z"/></svg><span id="oPollen">–</span></div>
+    </div>
+    <div class="op-note" id="oNote"></div>
+  </div>
+
+  <!-- Raum -->
+  <div class="house" id="house">
+    <svg class="shell" id="shell" viewBox="0 0 400 700" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <div class="content">
+      <svg class="wifi" id="wifiIcon" viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M2.5 9a15 15 0 0 1 19 0"/><path d="M5.5 12.5a10.5 10.5 0 0 1 13 0"/><path d="M8.5 16a6 6 0 0 1 7 0"/><circle cx="12" cy="19.3" r="1" fill="#fff"/></svg>
+      <div class="room" id="roomName">Raum</div>
+      <div class="status" id="roomStatus">–</div>
+      <div class="metrics">
+        <span class="m"><svg viewBox="0 0 24 24" fill="#fff"><path d="M14 14.76V5a2 2 0 1 0-4 0v9.76a4 4 0 1 0 4 0zM12 4.5a.5.5 0 0 1 .5.5v6h-1V5a.5.5 0 0 1 .5-.5z" opacity=".95"/></svg><span id="mTemp">–°</span></span>
+        <span class="m"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2.7S5.5 10 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 10 12 2.7 12 2.7z"/></svg><span id="mHum">–%</span></span>
+        <span class="m"><span class="vocdot" id="vocDot"></span><span>VOC</span></span>
+        <span class="co2" id="mCo2">CO₂ –</span>
+      </div>
+      <div class="stage">
+        <div class="filt left"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8"><path d="M5 4h9l-2 7h-7z"/><path d="M5 11l-1 9h11l-1-9"/><path d="M17 6c2 0 3 1.5 3 3s-1 3-3 3"/></svg><span class="p" id="fCarbon">– %</span></div>
+        <div class="product" id="product">
+          <span class="ring r1"></span><span class="ring r2"></span><span class="ring r3"></span>
+          <img src="/static/airpurifier_icon.png" alt="Luftreiniger">
+        </div>
+        <div class="filt right"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6"><ellipse cx="12" cy="6" rx="7" ry="2.6"/><path d="M5 6v12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6V6"/><path d="M5 12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6"/></svg><span class="p" id="fHepa">– %</span></div>
+      </div>
+      <div class="controls">
+        <button class="circ" id="btnPower" aria-label="EIN/AUS"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/></svg></button>
+        <button class="circ" id="btnAuto">AUTO</button>
+        <div class="step" id="fanStep">
+          <button class="pm" id="fanPlus" aria-label="Luftstrom stärker">+</button>
+          <div class="mid"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="2"/><path d="M12 10c-1-4 .5-7 3-7 2 0 2.5 2.5 1 4.5S13 10 12 10z"/><path d="M13.7 13c4-1 7 .5 7 3 0 2-2.5 2.5-4.5 1S13.7 14 13.7 13z"/><path d="M10.3 13c-1 4-3.5 6-5.5 5-1.7-.9-1-3.3 1.2-4.3S10.3 13 10.3 13z"/></svg><span id="fanVal">AUTO</span></div>
+          <button class="pm" id="fanMinus" aria-label="Luftstrom schwächer">−</button>
+        </div>
+        <div class="step" id="tiltStep">
+          <button class="pm" id="tiltPlus" aria-label="Kippwinkel erhöhen">+</button>
+          <div class="mid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 18h16"/><path d="M7 14l9-6"/><path d="M14 6l3 1-1 3"/></svg><span id="tiltVal">–</span></div>
+          <button class="pm" id="tiltMinus" aria-label="Kippwinkel verringern">−</button>
+        </div>
+        <button class="circ remote" id="btnRemote" aria-label="Fernbedienung"><svg viewBox="0 0 24 18" width="26" height="20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="6" y="1" width="12" height="16" rx="3"/><circle cx="10" cy="5" r="1" fill="currentColor"/><circle cx="14" cy="5" r="1" fill="currentColor"/><circle cx="10" cy="9" r="1" fill="currentColor"/><circle cx="14" cy="9" r="1" fill="currentColor"/><circle cx="10" cy="13" r="1" fill="currentColor"/><circle cx="14" cy="13" r="1" fill="currentColor"/></svg></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sensoren -->
+  <div class="page" id="page-sensors">
+    <div class="page-head"><h1>Sensoren</h1><button class="page-back" data-home>‹ Zurück</button></div>
+    <div class="card"><div class="row"><span class="k">Luftqualität Raum</span><span class="badge" id="sAq">–</span></div>
+      <div class="row"><span class="k">Letzte Messung</span><span class="v" id="sUpdated">–</span></div></div>
+    <div class="grid">
+      <div class="tile"><div class="t">Temperatur</div><div class="n"><span id="sTemp">–</span><span class="u">°C</span></div></div>
+      <div class="tile"><div class="t">Luftfeuchte</div><div class="n"><span id="sHum">–</span><span class="u">%</span></div></div>
+      <div class="tile"><div class="t"><span>PM2.5</span><span class="dot" id="dPm25"></span></div><div class="n"><span id="sPm25">–</span><span class="u">µg/m³</span></div></div>
+      <div class="tile"><div class="t"><span>PM10</span></div><div class="n"><span id="sPm10">–</span><span class="u">µg/m³</span></div></div>
+      <div class="tile"><div class="t"><span>VOC</span><span class="dot" id="dVoc"></span></div><div class="n"><span id="sVoc">–</span><span class="u">Index</span></div></div>
+      <div class="tile"><div class="t"><span>NO₂</span><span class="dot" id="dNo2"></span></div><div class="n"><span id="sNo2">–</span><span class="u">Index</span></div></div>
+      <div class="tile"><div class="t"><span>CO₂</span><span class="dot" id="dCo2"></span></div><div class="n"><span id="sCo2">–</span><span class="u">ppm</span></div></div>
+      <div class="tile"><div class="t">Formaldehyd</div><div class="n"><span id="sHcho">–</span><span class="u">mg/m³</span></div></div>
+    </div>
+    <h2>Verbleibende Filterlebensdauer</h2>
+    <div class="card">
+      <div class="filters">
+        <div class="fr"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="none" stroke="#e5e5ea" stroke-width="6"/><circle id="ringHepa" cx="50" cy="50" r="42" fill="none" stroke="#222" stroke-width="6" stroke-linecap="round" transform="rotate(-90 50 50)"/><text id="tHepa" x="50" y="60" text-anchor="middle" font-size="28" fill="#222">–</text></svg><div class="lbl">HEPA</div></div>
+        <div class="fr"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="none" stroke="#e5e5ea" stroke-width="6"/><circle id="ringCarbon" cx="50" cy="50" r="42" fill="none" stroke="#1aa6a6" stroke-width="6" stroke-linecap="round" transform="rotate(-90 50 50)"/><text id="tCarbon" x="50" y="60" text-anchor="middle" font-size="28" fill="#1aa6a6">–</text></svg><div class="lbl">Aktivkohle</div></div>
+      </div>
+      <div class="row"><span class="k">Katalytischer Filter</span><span class="v" id="sCat">–</span></div>
+    </div>
+    <p class="hint">VOC und NO₂ sind Indexwerte des Geräts (Rohskala des Geräts). Formaldehyd wird in mg/m³ angezeigt.</p>
+  </div>
+
+  <!-- Automatik -->
+  <div class="page" id="page-auto">
+    <div class="page-head"><h1>Automatik</h1><button class="page-back" data-home>‹ Zurück</button></div>
+    <div class="card">
+      <div class="statusbox"><span class="badge" id="aBadge">–</span><div><div class="s" id="aStatus">–</div><div class="d" id="aDetail"></div></div></div>
+      <div class="row"><span class="k">24/7-Schwellenwert-Automatik</span><button class="switch" id="aEnabled" aria-label="Automatik ein/aus"></button></div>
+      <div class="row"><span class="k">Nachts bei Nachtmodus nicht einschalten</span><button class="switch" id="aNight" aria-label="Nachtruhe"></button></div>
+    </div>
+    <h2>Ruhezeit</h2>
+    <p class="hint">Schaltet den Luftreiniger täglich zu Beginn komplett aus, unabhängig von der Automatik. Bis zum Ende schaltet die Automatik nicht ein. Manuelles Einschalten bleibt möglich. Zeit nach der Uhr der Dreambox, auch über Mitternacht.</p>
+    <div class="card">
+      <div class="row"><span class="k">Ruhezeit</span><button class="switch" id="aQuiet" role="switch" aria-checked="false" aria-label="Ruhezeit ein/aus"></button></div>
+      <div class="row"><label class="k" for="aQuietStart">Beginn</label><input class="quiet-time" type="time" id="aQuietStart" step="60" required></div>
+      <div class="row"><label class="k" for="aQuietEnd">Ende</label><input class="quiet-time" type="time" id="aQuietEnd" step="60" required></div>
+      <div class="row" id="aQuietStatusRow" style="display:none"><span class="k" id="aQuietStatus"></span></div>
+    </div>
+    <p class="hint">Wird die Ruhezeit aktiviert oder geändert, während die aktuelle Uhrzeit bereits darin liegt, bleibt das Gerät zunächst unverändert. Ausgeschaltet wird beim nächsten Beginn.</p>
+    <h2>Einschalten</h2>
+    <p class="hint">Der Luftreiniger schaltet im Auto-Modus ein, wenn einer der Werte die Einschaltschwelle für die Dauer erreicht.</p>
+    <div class="card" id="onFields"></div>
+    <h2>Ausschalten</h2>
+    <p class="hint">Der Luftreiniger schaltet aus, wenn alle Werte für die Dauer unter den Ausschaltschwellen liegen. Nach einer manuellen Bedienung pausiert die Automatik.</p>
+    <div class="card" id="offFields"></div>
+    <div class="card">
+      <div class="field"><div class="fh"><span>Pause nach manueller Bedienung</span><span class="num"><button data-step="override_cooldown_min" data-d="-5">−</button><input type="number" inputmode="numeric" id="f_override_cooldown_min"><button data-step="override_cooldown_min" data-d="5">+</button><span>min</span></span></div></div>
+    </div>
+    <h2>TV-Hinweis (Lüften)</h2>
+    <p class="hint">Zeigt bei schlechter Luft 5 Sekunden lang einen Hinweis auf dem Fernseher. Nur wenn die Dreambox eingeschaltet ist – im Standby wird nichts angezeigt und nichts nachgeholt.</p>
+    <div class="card">
+      <div class="row"><span class="k">TV-Hinweis aktiv</span><button class="switch" id="aTvHint" aria-label="TV-Hinweis ein/aus"></button></div>
+      <div class="row"><span class="k">Bei Automatik-Start melden</span><button class="switch" id="aTvAuto" aria-label="Bei Automatik-Start melden"></button></div>
+      <div class="field"><div class="fh"><span>CO₂-Schwelle</span><span class="num"><button data-step="tv_hint_co2" data-d="-50">−</button><input type="number" inputmode="numeric" id="f_tv_hint_co2"><button data-step="tv_hint_co2" data-d="50">+</button><span>ppm</span></span></div></div>
+      <div class="field"><div class="fh"><span>Sperrzeit</span><span class="num"><button data-step="tv_hint_cooldown_min" data-d="-5">−</button><input type="number" inputmode="numeric" id="f_tv_hint_cooldown_min"><button data-step="tv_hint_cooldown_min" data-d="5">+</button><span>Min.</span></span></div></div>
+      <div class="row"><span class="k">Letzter TV-Hinweis</span><span class="v" id="aTvLast">–</span></div>
+    </div>
+    <button class="primary" id="aSave">Speichern</button>
+    <p class="hint" id="aSaved"></p>
+  </div>
+
+  <!-- Gerät -->
+  <div class="page" id="page-device">
+    <div class="page-head"><h1>Gerät</h1><button class="page-back" data-home>‹ Zurück</button></div>
+    <div class="card">
+      <div class="row"><span class="k">Seriennummer</span><span class="v" id="dSerial">–</span></div>
+      <div class="row"><span class="k">Raumname</span><span class="v" id="dRoom">–</span></div>
+      <div class="row"><span class="k">Modell</span><span class="v" id="dModel">–</span></div>
+      <div class="row"><span class="k">Produkttyp</span><span class="v" id="dType">–</span></div>
+    </div>
+    <h2>Verbindung</h2>
+    <div class="card">
+      <div class="row"><span class="k">MQTT-Verbindungsstatus</span><span class="v" id="dConn">–</span></div>
+      <div class="row"><span class="k">Gerät im Netzwerk</span><span class="v" id="dHost">–</span></div>
+      <div class="row"><span class="k">WLAN-Signal (RSSI)</span><span class="v" id="dRssi">–</span></div>
+      <div class="row"><span class="k">Letzter Gerätestatus</span><span class="v" id="dStateUpd">–</span></div>
+      <div class="row"><span class="k">App-Version</span><span class="v" id="dVer">–</span></div>
+    </div>
+    <h2>Luft</h2>
+    <div class="card">
+      <div class="row"><span class="k">Kontinuierliche Überwachung</span><button class="switch" id="dMonitor" aria-label="Kontinuierliche Überwachung"></button></div>
+      <div class="row"><span class="k">Katalytischer Filter</span><span class="v" id="dCat">–</span></div>
+    </div>
+    <p class="hint">Bei aktivierter kontinuierlicher Überwachung misst der Luftreiniger auch im Standby weiter – wichtig für die 24/7-Automatik.</p>
+  </div>
+
+  <!-- Fernbedienung -->
+  <div class="modal-bg" id="remoteBg">
+    <div class="remote-modal" role="dialog" aria-label="Fernbedienung">
+      <button class="close" id="remoteClose" aria-label="Schließen">×</button>
+      <img class="pic" src="/static/airpurifier_icon.png" alt="">
+      <div class="rgrid" id="remoteMain">
+        <div class="rbtn"><button class="c" id="rPower" aria-label="EIN/AUS"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/></svg></button><span class="l">EIN/AUS</span></div>
+        <div class="rbtn"><button class="c" id="rAuto">AUTO</button><span class="l">Auto-Modus</span></div>
+        <div class="rbtn"><button class="c" id="rFan"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="2"/><path d="M12 10c-1-4 .5-7 3-7 2 0 2.5 2.5 1 4.5S13 10 12 10z"/><path d="M13.7 13c4-1 7 .5 7 3 0 2-2.5 2.5-4.5 1S13.7 14 13.7 13z"/><path d="M10.3 13c-1 4-3.5 6-5.5 5-1.7-.9-1-3.3 1.2-4.3S10.3 13 10.3 13z"/></svg></button><span class="l">Luftstromstärke</span></div>
+        <div class="rbtn"><button class="c" id="rTilt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 18h16"/><path d="M7 14l9-6"/><path d="M14 6l3 1-1 3"/></svg></button><span class="l">Kippwinkel</span></div>
+        <div class="rbtn"><button class="c" id="rTimer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M9 2h6"/></svg></button><span class="l">Timer</span></div>
+        <div class="rbtn"><button class="c" id="rNight"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button><span class="l">Nachtmodus</span></div>
+      </div>
+      <div class="sub" id="subFan">
+        <div class="title">Luftstromstärke</div>
+        <div class="fanrow"><button id="sfMinus">−</button><div class="big" id="sfVal">AUTO</div><button id="sfPlus">+</button></div>
+        <div class="opts" style="margin-top:14px"><button id="sfAuto">AUTO</button></div>
+        <button class="back" data-back>Zurück</button>
+      </div>
+      <div class="sub" id="subTilt">
+        <div class="title">Kippwinkel</div>
+        <div class="opts" id="tiltOpts"><button data-tilt="0">0°</button><button data-tilt="25">25°</button><button data-tilt="50">50°</button><button data-tilt="BRZE">Brise</button></div>
+        <button class="back" data-back>Zurück</button>
+      </div>
+      <div class="sub" id="subTimer">
+        <div class="title">Sleep-Timer</div>
+        <div class="opts" id="timerOpts"><button data-timer="OFF">Aus</button><button data-timer="0030">30 min</button><button data-timer="0060">1 h</button><button data-timer="0120">2 h</button><button data-timer="0240">4 h</button><button data-timer="0480">8 h</button></div>
+        <div class="hint" style="color:#bbb;margin-top:12px" id="timerCur"></div>
+        <button class="back" data-back>Zurück</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="offline-banner" id="offlineBanner">Keine Verbindung zur Dreambox</div>
+  <div class="toast" id="toast"></div>
+
+  <nav class="nav" id="nav">
+    <button data-tab="room" class="sel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5.5 9.5V20h13V9.5"/></svg><span>Raum</span></button>
+    <button data-tab="sensors"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M21 20H3"/></svg><span>Sensoren</span></button>
+    <button data-tab="auto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg><span>Automatik</span></button>
+    <button data-tab="device"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="7" y="3" width="10" height="18" rx="4"/><path d="M7 14h10"/></svg><span>Gerät</span></button>
+  </nav>
+</div>
+<script>
+(function () {
+  "use strict";
+  var S = null;            // letzter /api/state
+  var tab = "room";
+  var autoDirty = false;   // Nutzer bearbeitet Automatik-Formular
+  var form = null;         // Formularwerte Automatik
+  var $ = function (id) { return document.getElementById(id); };
+
+  var PALETTES = [
+    { top: "#5ba657", bot: "#2d6f44", sky1: "#cfe0f3", sky2: "#d3ecd6", sky3: "#bfe3bf", ink: "#23703f" }, // Gut
+    { top: "#e2b23c", bot: "#c98a1f", sky1: "#d6dcf0", sky2: "#e3e6d8", sky3: "#e8d9a8", ink: "#8a6410" }, // Mittel
+    { top: "#e5924a", bot: "#df7a35", sky1: "#d3d9ee", sky2: "#e6dfd3", sky3: "#efc9a3", ink: "#a4541a" }, // Mäßig
+    { top: "#c9483f", bot: "#8e1f1c", sky1: "#d8d3e6", sky2: "#e8d4d2", sky3: "#e6b3ae", ink: "#8e1f1c" }, // Schlecht
+    { top: "#8d9a93", bot: "#5d6a63", sky1: "#d9dee6", sky2: "#dfe3e0", sky3: "#d3d8d5", ink: "#4d5a53" }  // unbekannt
+  ];
+  var LEVELS = { "Gut": 0, "Mittel": 1, "Mäßig": 2, "Schlecht": 3 };
+  var TILTS = ["0", "25", "50", "BRZE"];
+
+  function fmt(n, d) {
+    if (n === null || n === undefined || isNaN(n)) return "–";
+    return Number(n).toFixed(d === undefined ? 0 : d).replace(".", ",");
+  }
+  function ago(ts, now) {
+    if (!ts) return "–";
+    var s = Math.max(0, Math.round(now - ts));
+    if (s < 60) return "vor " + s + " s";
+    if (s < 3600) return "vor " + Math.round(s / 60) + " min";
+    return "vor " + Math.round(s / 3600) + " h";
+  }
+  var toastTimer = null;
+  function toast(msg) {
+    var t = $("toast"); t.textContent = msg; t.className = "toast show";
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.className = "toast"; }, 2600);
+  }
+  function api(path, body) {
+    var opt = body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { method: "GET" };
+    return fetch(path, opt).then(function (r) {
+      return r.json().then(function (j) { if (!r.ok || j.ok === false) { throw new Error(j.error || ("HTTP " + r.status)); } return j; });
+    });
+  }
+  function tiltLabel(t) {
+    if (t === null || t === undefined) return "–";
+    if (t === "BRZE") return "Brise";
+    return parseInt(t, 10) + "°";
+  }
+
+  var SKY = [
+    { s1: "#f3fbf4", s2: "#d0f2d2", s3: "#a6e5ab", ink: "#1f7a45", front: "#c4f0c0", side: "#a9e2a8", back: "#d8f6d4", line: "#a6e2a4", win: "#e6fbd0" },
+    { s1: "#fdfaf0", s2: "#f6ecc4", s3: "#efdc96", ink: "#8a6410", front: "#f8efc9", side: "#ecdca0", back: "#fbf5dc", line: "#e6d49a", win: "#fffbe6" },
+    { s1: "#fdf6ef", s2: "#f8dfc6", s3: "#f2c49a", ink: "#a4541a", front: "#f9e2cb", side: "#efcba8", back: "#fcEBDD", line: "#e9c09a", win: "#fff6ea" },
+    { s1: "#fdf3f2", s2: "#f6d6d2", s3: "#eeB7b1", ink: "#8e1f1c", front: "#f7d9d5", side: "#ecbfba", back: "#fbe6e4", line: "#e6b0aa", win: "#fff1ef" },
+    { s1: "#f6f8f7", s2: "#e4e9e6", s3: "#d3dad6", ink: "#4d5a53", front: "#e8ecea", side: "#d6ddda", back: "#f0f3f1", line: "#d0d8d4", win: "#fbfcfb" }
+  ];
+  var housePal = PALETTES[4];
+
+  function setHousePalette(level) {
+    housePal = PALETTES[level === null || level === undefined ? 4 : level];
+    drawRoof();
+  }
+  function setSkyPalette(level) {
+    var p = SKY[level === null || level === undefined ? 4 : level];
+    var app = $("app"), st = app.style;
+    app.style.background = "linear-gradient(180deg, " + p.s1 + " 0%, " + p.s2 + " 42%, " + p.s3 + " 100%)";
+    st.setProperty("--bld-front", p.front); st.setProperty("--bld-side", p.side); st.setProperty("--bld-back", p.back);
+    st.setProperty("--bld-line", p.line); st.setProperty("--bld-win", p.win);
+    $("overall").style.color = p.ink;
+    $("outdoorPanel").style.color = p.ink;
+    document.querySelector(".topbar").style.color = p.ink;
+    var meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.setAttribute("content", p.s1);
+  }
+
+  /* ---------- Dach: steiler Giebel (~27°, wie Original), 3D-Fase, Schornstein ---------- */
+  var roofRise = 120;
+  function drawRoof() {
+    var house = $("house"), svg = $("shell");
+    var W = house.clientWidth, H = house.clientHeight;
+    if (!W || !H) return;
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    var ang = 27 * Math.PI / 180;
+    var eave = 12;                       // weisser Dachrand oben
+    var rise = Math.tan(ang) * (W / 2);
+    var maxRise = H * 0.46;
+    if (rise > maxRise) { rise = maxRise; }
+    roofRise = rise;
+    var cx = W / 2, py = eave + 4, ey = py + rise;
+    var p = housePal;
+    var bw = Math.max(7, Math.min(12, W * 0.011));   // Breite weisser Rand
+    // Schornstein rechts auf der Dachschraege
+    var chW = Math.max(46, Math.min(96, W * 0.088));
+    var chR = W - Math.max(28, W * 0.035), chL = chR - chW;
+    var slopeY = function (x) { return py + (x - cx) / (W - cx) * rise; };
+    var chTop = slopeY(chL) - Math.max(34, rise * 0.30);
+    var f = function (n) { return Math.round(n * 10) / 10; };
+    var html = '<defs>' +
+      '<linearGradient id="hg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + p.top + '"/><stop offset="1" stop-color="' + p.bot + '"/></linearGradient>' +
+      '<linearGradient id="bevL" gradientUnits="userSpaceOnUse" x1="' + f(cx) + '" y1="' + f(py) + '" x2="' + f(cx - rise * 0.42) + '" y2="' + f(py + rise * 0.42) + '"><stop offset="0" stop-color="#000" stop-opacity=".17"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>' +
+      '<linearGradient id="bevR" gradientUnits="userSpaceOnUse" x1="' + f(cx) + '" y1="' + f(py) + '" x2="' + f(cx + rise * 0.42) + '" y2="' + f(py + rise * 0.42) + '"><stop offset="0" stop-color="#000" stop-opacity=".14"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>' +
+      '<linearGradient id="bevD" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".20"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient>' +
+      '<linearGradient id="chim" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#f6f6f4"/><stop offset="1" stop-color="#e4e6e2"/></linearGradient>' +
+      '</defs>';
+    // Schornstein hinter dem Dachrand
+    html += '<rect x="' + f(chL) + '" y="' + f(chTop) + '" width="' + f(chW) + '" height="' + f(slopeY(chR) - chTop + 30) + '" fill="url(#chim)"/>';
+    html += '<rect x="' + f(chL) + '" y="' + f(chTop) + '" width="' + f(chW) + '" height="3" fill="#ffffff"/>';
+    // Haus
+    html += '<polygon points="' + f(cx) + ',' + f(py) + ' ' + W + ',' + f(ey) + ' ' + W + ',' + H + ' 0,' + H + ' 0,' + f(ey) + '" fill="url(#hg)"/>';
+    // 3D-Fase: Schattenband direkt unter dem weissen Rand, laeuft zur Mitte hin zusammen
+    var ins = bw + 1;
+    var band = Math.max(26, Math.min(70, rise * 0.34));
+    var k = band;  // gleicher senkrechter Abstand -> Innenkante parallel zur Dachschraege
+    html += '<polygon points="' + f(cx) + ',' + f(py + ins) + ' 0,' + f(ey + ins) + ' 0,' + f(ey + ins + k) + ' ' + f(cx) + ',' + f(py + ins + band) + '" fill="url(#bevL)"/>';
+    html += '<polygon points="' + f(cx) + ',' + f(py + ins) + ' ' + W + ',' + f(ey + ins) + ' ' + W + ',' + f(ey + ins + k) + ' ' + f(cx) + ',' + f(py + ins + band) + '" fill="url(#bevR)"/>';
+    // Mittelgrat (leichte Kante)
+    html += '<line x1="' + f(cx) + '" y1="' + f(py + ins) + '" x2="' + f(cx) + '" y2="' + f(py + ins + band * 1.1) + '" stroke="#000" stroke-opacity=".08" stroke-width="2"/>';
+    // Schornstein-Schatten auf dem Dach
+    html += '<polygon points="' + f(chL - 6) + ',' + f(slopeY(chL) + bw) + ' ' + f(chL) + ',' + f(slopeY(chL) + bw) + ' ' + f(chL) + ',' + f(slopeY(chL) + bw + 26) + ' ' + f(chL - 6) + ',' + f(slopeY(chL) + bw + 30) + '" fill="#000" opacity=".10"/>';
+    // Weisser Giebelrand
+    html += '<polyline points="0,' + f(ey) + ' ' + f(cx) + ',' + f(py) + ' ' + W + ',' + f(ey) + '" fill="none" stroke="#ffffff" stroke-width="' + f(bw) + '" stroke-linejoin="miter" stroke-linecap="butt"/>';
+    svg.innerHTML = html;
+    // Inhalt beginnt unterhalb der Spitze, innerhalb des Giebels
+    var content = house.querySelector(".content");
+    content.style.top = Math.round(py + Math.max(26, rise * 0.20)) + "px";
+  }
+  window.addEventListener("resize", function () { drawRoof(); applyOutdoorShift(false); });
+  window.addEventListener("orientationchange", function () { setTimeout(function () { drawRoof(); applyOutdoorShift(false); }, 250); });
+
+  /* ---------- Aussenluft: Herunterziehen / Tippen ---------- */
+  var outdoorOpen = false;
+  function outdoorShift() {
+    var house = $("house"), app = $("app");
+    var navTop = $("nav").offsetTop;
+    var houseTop = house.offsetTop;
+    var panel = $("outdoorPanel");
+    var panelBottom = panel.offsetTop + panel.offsetHeight;
+    // Traufe bis knapp ueber die Navigation absenken: nur der Dachgiebel bleibt sichtbar (wie Original)
+    var shift = navTop - (roofRise + 16) - houseTop - 4;
+    // Dachspitze muss unter dem Panel bleiben
+    var minPeak = panelBottom + 14;
+    if (houseTop + shift < minPeak) shift = Math.min(navTop - roofRise - 30 - houseTop, minPeak - houseTop);
+    return Math.max(0, Math.round(shift));
+  }
+  function applyOutdoorShift(animate) {
+    var house = $("house");
+    if (animate === false) house.classList.add("dragging");
+    house.style.transform = outdoorOpen ? "translateY(" + outdoorShift() + "px)" : "";
+    $("app").className = $("app").className.replace(/ ?outdoor-open/, "") + (outdoorOpen ? " outdoor-open" : "");
+    $("outdoorPanel").setAttribute("aria-hidden", outdoorOpen ? "false" : "true");
+    if (animate === false) { void house.offsetHeight; house.classList.remove("dragging"); }
+  }
+  function setOutdoor(open) { outdoorOpen = !!open; applyOutdoorShift(true); }
+  (function () {
+    var app = $("app"), house = $("house");
+    var startY = null, startX = null, moved = false, base = 0, pid = null, fromOverall = false, fromRoof = false;
+    function isInteractive(t) {
+      while (t && t !== app) {
+        if (t.tagName === "BUTTON" || (t.className && typeof t.className === "string" && /\b(step|controls|nav|page|modal-bg)\b/.test(t.className))) return true;
+        t = t.parentNode;
+      }
+      return false;
+    }
+    function down(e) {
+      if (tab !== "room") return;
+      if (e.target.closest && e.target.closest(".page, .modal-bg, .nav")) return;
+      if (isInteractive(e.target)) return;
+      startY = e.clientY; startX = e.clientX; moved = false;
+      base = outdoorOpen ? outdoorShift() : 0;
+      fromOverall = !!(e.target.closest && e.target.closest("#overall"));
+      var hr = house.getBoundingClientRect();
+      fromRoof = e.clientY >= hr.top - 10 && e.clientY <= hr.top + roofRise + 40;
+      pid = e.pointerId;
+    }
+    function move(e) {
+      if (startY === null) return;
+      var dy = e.clientY - startY, dx = e.clientX - startX;
+      if (!moved && Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) { moved = true; house.classList.add("dragging"); }
+      if (moved) {
+        var y = Math.max(0, Math.min(outdoorShift(), base + dy));
+        house.style.transform = "translateY(" + y + "px)";
+        if (dy > 20) $("outdoorPanel").style.opacity = Math.min(1, (base + dy) / Math.max(1, outdoorShift()));
+        if (e.cancelable) e.preventDefault();
+      }
+    }
+    function up(e) {
+      if (startY === null) return;
+      var dy = e.clientY - startY;
+      house.classList.remove("dragging");
+      $("outdoorPanel").style.opacity = "";
+      if (moved) {
+        if (!outdoorOpen && dy > 45) setOutdoor(true);
+        else if (outdoorOpen && dy < -45) setOutdoor(false);
+        else applyOutdoorShift(true);
+      } else if (Math.abs(dy) <= 8) {
+        if (fromOverall || fromRoof) setOutdoor(!outdoorOpen);
+      }
+      startY = null; moved = false;
+    }
+    app.addEventListener("pointerdown", down);
+    app.addEventListener("pointermove", move);
+    app.addEventListener("pointerup", up);
+    app.addEventListener("pointercancel", function () { if (startY !== null) { startY = null; moved = false; house.classList.remove("dragging"); $("outdoorPanel").style.opacity = ""; applyOutdoorShift(true); } });
+  })();
+
+  function render(s) {
+    S = s;
+    var st = s.state, se = s.sensors, aq = s.air_quality;
+    var lvl = aq.level;
+    setHousePalette(lvl);
+    var od = s.outdoor || {};
+    var odOk = !!od.available;
+    setSkyPalette(odOk ? od.level : lvl);
+    if (odOk) {
+      $("overallLabel").textContent = od.label || "–";
+      $("overallSmall").textContent = (od.aqi === null || od.aqi === undefined) ? "Außenluft" : (fmt(od.aqi) + " EU-AQI");
+    } else {
+      $("overallSmall").textContent = "Innenluft";
+    }
+    $("oPm25").textContent = fmt(od.pm25, od.pm25 !== null && od.pm25 % 1 ? 1 : 0);
+    $("oPm10").textContent = fmt(od.pm10, od.pm10 !== null && od.pm10 % 1 ? 1 : 0);
+    $("oNo2").textContent = fmt(od.no2, od.no2 !== null && od.no2 % 1 ? 1 : 0);
+    $("oPollen").textContent = od.pollen_label || "–";
+    $("oNote").textContent = odOk ? "" : "Außenluft gerade nicht verfügbar";
+    $("homeName").textContent = s.device.home || "AirPurifier Control";
+    $("roomName").textContent = s.device.room || "";
+    var label = aq.label || "–";
+    if (!odOk) $("overallLabel").textContent = label;
+    $("roomStatus").textContent = label;
+    $("connDot").className = "conn-dot " + (s.connection.connected ? "on" : "off");
+    $("wifiIcon").style.opacity = s.connection.connected ? "0.95" : "0.35";
+
+    $("mTemp").textContent = fmt(se.temperature, 1) + "°";
+    $("mHum").textContent = fmt(se.humidity) + "%";
+    var vl = LEVELS[aq.parts.voc];
+    $("vocDot").style.background = ["#39ff14", "#ffe14d", "#ff9a2e", "#ff3b30"][vl === undefined ? 0 : vl];
+    $("vocDot").style.opacity = vl === undefined ? "0.4" : "1";
+    $("mCo2").textContent = "CO₂ " + fmt(se.co2);
+    $("fCarbon").textContent = (st.carbon_filter === null ? "–" : st.carbon_filter) + " %";
+    $("fHepa").textContent = (st.hepa_filter === null ? "–" : st.hepa_filter) + " %";
+
+    var on = st.power === "ON";
+    var prod = $("product");
+    prod.className = "product" + (on && st.fan_state !== "OFF" ? " run" : "") + (on ? "" : " off");
+    $("btnPower").className = "circ" + (on ? " active" : "");
+    $("btnAuto").className = "circ" + (on && st.auto === "ON" ? " active" : "");
+    $("fanVal").textContent = st.speed === null || st.speed === undefined ? "–" : st.speed;
+    $("tiltVal").textContent = tiltLabel(st.tilt);
+    $("fanStep").className = "step" + (on ? "" : " dim");
+    $("tiltStep").className = "step" + (on ? "" : " dim");
+
+    // Sensoren
+    $("sAq").textContent = label; $("sAq").className = "badge" + (lvl === null ? "" : " l" + lvl);
+    $("sUpdated").textContent = ago(s.sensors_updated, s.now);
+    $("sTemp").textContent = fmt(se.temperature, 1);
+    $("sHum").textContent = fmt(se.humidity);
+    $("sPm25").textContent = fmt(se.pm25);
+    $("sPm10").textContent = fmt(se.pm10);
+    $("sVoc").textContent = fmt(se.voc);
+    $("sNo2").textContent = fmt(se.no2);
+    $("sCo2").textContent = fmt(se.co2);
+    $("sHcho").textContent = fmt(se.hcho, 3);
+    setDot("dPm25", aq.parts.pm25); setDot("dVoc", aq.parts.voc); setDot("dNo2", aq.parts.no2); setDot("dCo2", aq.parts.co2);
+    ring("ringHepa", "tHepa", st.hepa_filter); ring("ringCarbon", "tCarbon", st.carbon_filter);
+    var cat = st.catalytic_filter === "SCOH" ? "Katalytischer Filter ist installiert" : (st.catalytic_filter || "–");
+    $("sCat").textContent = cat; $("dCat").textContent = cat;
+
+    // Automatik
+    var a = s.automation, ast = a.status;
+    $("aStatus").textContent = ast.label;
+    $("aDetail").textContent = ast.detail || "";
+    var ab = $("aBadge");
+    ab.textContent = ast.code === "quiet" ? "Ruhe" : (ast.code === "manual" ? "Pause" : (ast.code === "auto_on" ? "Aktiv" : (ast.code === "disabled" ? "Aus" : "Auto")));
+    ab.className = "badge " + (ast.code === "manual" ? "l2" : (ast.code === "disabled" ? "" : "l0"));
+    if (!autoDirty) { loadForm(a.settings); }
+    $("aEnabled").className = "switch" + ((form ? form.enabled : a.settings.enabled) ? " on" : "");
+    $("aNight").className = "switch" + ((form ? form.night_quiet : a.settings.night_quiet) ? " on" : "");
+    $("aTvHint").className = "switch" + ((form ? form.tv_hint_enabled : a.settings.tv_hint_enabled !== false) ? " on" : "");
+    $("aTvAuto").className = "switch" + ((form ? form.tv_hint_on_auto_start : a.settings.tv_hint_on_auto_start !== false) ? " on" : "");
+    $("aQuiet").className = "switch" + (form && form.quiet_enabled ? " on" : "");
+    $("aQuiet").setAttribute("aria-checked", form && form.quiet_enabled ? "true" : "false");
+    var quiet = a.quiet || {};
+    $("aQuietStatusRow").style.display = quiet.active ? "flex" : "none";
+    $("aQuietStatus").textContent = quiet.active ? ("Ruhezeit aktiv bis " + quiet.end) : "";
+    var tv = a.tv_hint || {};
+    $("aTvLast").textContent = tv.last_tv_hint_ts ? (ago(tv.last_tv_hint_ts, s.now) + (tv.last_tv_hint_reason === "co2" ? " (CO₂)" : " (Automatik-Start)")) : "noch keiner";
+
+    // Gerät
+    $("dSerial").textContent = s.device.serial || "–";
+    $("dRoom").textContent = s.device.room || "–";
+    $("dType").textContent = s.device.product_type || "–";
+    if ($("dModel")) $("dModel").textContent = s.device.model ? ("Dyson " + s.device.model) : (s.device.product_type ? ("Produkttyp " + s.device.product_type) : "–");
+    $("dConn").textContent = s.connection.connected ? (s.mock ? "Verbunden (Simulation)" : "Verbunden") : ("Getrennt" + (s.connection.error ? " – " + s.connection.error : ""));
+    $("dHost").textContent = s.device.host || "–";
+    $("dRssi").textContent = st.rssi ? st.rssi + " dBm" : "–";
+    $("dStateUpd").textContent = ago(st.updated, s.now);
+    $("dVer").textContent = s.version;
+    $("dMonitor").className = "switch" + (st.monitoring === "ON" ? " on" : "");
+
+    // Fernbedienung
+    $("rPower").className = "c" + (on ? " active" : "");
+    $("rAuto").className = "c" + (on && st.auto === "ON" ? " active" : "");
+    $("rNight").className = "c" + (st.night === "ON" ? " active" : "");
+    
+    $("sfVal").textContent = st.speed === null || st.speed === undefined ? "–" : st.speed;
+    $("sfAuto").className = st.speed === "AUTO" ? "active" : "";
+    var tb = $("tiltOpts").children;
+    for (var i = 0; i < tb.length; i++) { tb[i].className = tb[i].getAttribute("data-tilt") === String(st.tilt) ? "active" : ""; }
+    var ob = $("timerOpts").children;
+    var cur = st.timer || "OFF";
+    for (var j = 0; j < ob.length; j++) { ob[j].className = ob[j].getAttribute("data-timer") === cur ? "active" : ""; }
+    $("timerCur").textContent = cur === "OFF" ? "Kein Timer aktiv" : "Verbleibend: " + parseInt(cur, 10) + " min";
+  }
+  function setDot(id, lab) {
+    var l = LEVELS[lab];
+    $(id).className = "dot" + (l === undefined ? "" : " l" + l);
+  }
+  function ring(cid, tid, pct) {
+    var c = 2 * Math.PI * 42;
+    var el = $(cid);
+    el.setAttribute("stroke-dasharray", c.toFixed(1));
+    var p = pct === null || pct === undefined ? 0 : pct;
+    el.setAttribute("stroke-dashoffset", (c * (1 - p / 100)).toFixed(1));
+    $(tid).textContent = pct === null || pct === undefined ? "–" : pct + "%";
+  }
+
+  function refresh() {
+    return api("/api/state").then(function (s) {
+      $("offlineBanner").className = "offline-banner";
+      render(s);
+    }).catch(function () {
+      $("offlineBanner").className = "offline-banner show";
+      $("connDot").className = "conn-dot off";
+    });
+  }
+
+  function cmd(action, value, optimistic) {
+    if (optimistic && S) { optimistic(S); render(S); }
+    return api("/api/command", { action: action, value: value }).then(function (r) {
+      if (r.state) render(r.state);
+    }).catch(function (e) { toast(e.message || "Befehl fehlgeschlagen"); refresh(); });
+  }
+
+  // ---- Steuerung ----
+  function togglePower() {
+    if (!S) return;
+    var v = S.state.power === "ON" ? "OFF" : "ON";
+    cmd("power", v, function (s) { s.state.power = v; });
+  }
+  function toggleAuto() {
+    if (!S) return;
+    var on = S.state.power === "ON" && S.state.auto === "ON";
+    if (on) { cmd("auto", "OFF", function (s) { s.state.auto = "OFF"; }); }
+    else { cmd("auto", "ON", function (s) { s.state.auto = "ON"; s.state.power = "ON"; s.state.speed = "AUTO"; }); }
+  }
+  function fanStep(d) {
+    if (!S) return;
+    var sp = S.state.speed, n;
+    if (sp === "AUTO" || sp === null || sp === undefined) { n = d > 0 ? 1 : 1; }
+    else { n = sp + d; }
+    if (n > 10) n = 10;
+    if (n < 1) { cmd("fan", "AUTO", function (s) { s.state.speed = "AUTO"; s.state.auto = "ON"; }); return; }
+    cmd("fan", n, function (s) { s.state.speed = n; s.state.auto = "OFF"; s.state.power = "ON"; });
+  }
+  function tiltStep(d) {
+    if (!S) return;
+    var idx = TILTS.indexOf(String(S.state.tilt));
+    if (idx < 0) idx = 0;
+    idx = Math.max(0, Math.min(TILTS.length - 1, idx + d));
+    var t = TILTS[idx];
+    cmd("tilt", t, function (s) { s.state.tilt = t; });
+  }
+  $("btnPower").onclick = togglePower;
+  $("btnAuto").onclick = toggleAuto;
+  $("fanPlus").onclick = function () { fanStep(1); };
+  $("fanMinus").onclick = function () { fanStep(-1); };
+  $("tiltPlus").onclick = function () { tiltStep(1); };
+  $("tiltMinus").onclick = function () { tiltStep(-1); };
+  $("sfPlus").onclick = function () { fanStep(1); };
+  $("sfMinus").onclick = function () { fanStep(-1); };
+  $("sfAuto").onclick = function () { cmd("fan", "AUTO"); };
+
+  // ---- Fernbedienung ----
+  function showSub(id) {
+    $("remoteMain").style.display = id ? "none" : "grid";
+    var subs = ["subFan", "subTilt", "subTimer"];
+    for (var i = 0; i < subs.length; i++) { $(subs[i]).className = "sub" + (subs[i] === id ? " show" : ""); }
+  }
+  $("btnRemote").onclick = function () { showSub(null); $("remoteBg").className = "modal-bg show"; };
+  $("remoteClose").onclick = function () { $("remoteBg").className = "modal-bg"; };
+  $("remoteBg").onclick = function (e) { if (e.target === $("remoteBg")) $("remoteBg").className = "modal-bg"; };
+  $("rPower").onclick = togglePower;
+  $("rAuto").onclick = toggleAuto;
+  $("rFan").onclick = function () { showSub("subFan"); };
+  $("rTilt").onclick = function () { showSub("subTilt"); };
+  $("rTimer").onclick = function () { showSub("subTimer"); };
+  $("rNight").onclick = function () { if (S) cmd("night", S.state.night === "ON" ? "OFF" : "ON", function (s) { s.state.night = s.state.night === "ON" ? "OFF" : "ON"; }); };
+  var backs = document.querySelectorAll("[data-back]");
+  for (var b = 0; b < backs.length; b++) { backs[b].onclick = function () { showSub(null); }; }
+  var to = $("tiltOpts").children;
+  for (var k = 0; k < to.length; k++) { to[k].onclick = function () { cmd("tilt", this.getAttribute("data-tilt")); }; }
+  var tm = $("timerOpts").children;
+  for (var m = 0; m < tm.length; m++) { tm[m].onclick = function () { cmd("timer", this.getAttribute("data-timer")); }; }
+  $("dMonitor").onclick = function () { if (S) cmd("monitoring", S.state.monitoring === "ON" ? "OFF" : "ON"); };
+
+  // ---- Tabs ----
+  function showTab(t) {
+    tab = t;
+    var pages = { sensors: "page-sensors", auto: "page-auto", device: "page-device" };
+    for (var key in pages) { $(pages[key]).className = "page" + (key === t ? " show" : ""); }
+    var nb = $("nav").children;
+    for (var i = 0; i < nb.length; i++) { nb[i].className = nb[i].getAttribute("data-tab") === t ? "sel" : ""; }
+    var hideTop = t !== "room";
+    $("topbar").style.display = hideTop ? "none" : "flex";
+    $("overall").style.display = hideTop ? "none" : "block";
+    if (t === "auto") { autoDirty = false; if (S) loadForm(S.automation.settings); }
+  }
+  var navb = $("nav").children;
+  for (var n = 0; n < navb.length; n++) { navb[n].onclick = function () { showTab(this.getAttribute("data-tab")); }; }
+  var homeb = document.querySelectorAll("[data-home]");
+  for (var h = 0; h < homeb.length; h++) { homeb[h].onclick = function () { showTab("room"); }; }
+  $("gearBtn").onclick = function () { showTab("device"); };
+
+  // ---- Automatik-Formular ----
+  var FIELDS = [
+    { key: "on_voc", label: "VOC einschalten ab", unit: "Index", step: 5, box: "onFields" },
+    { key: "on_pm25", label: "PM2.5 einschalten ab", unit: "µg/m³", step: 1, box: "onFields" },
+    { key: "on_co2", label: "CO₂ einschalten ab", unit: "ppm", step: 50, box: "onFields" },
+    { key: "on_delay_min", label: "Verzögerung Einschalten", unit: "min", step: 1, box: "onFields" },
+    { key: "off_voc", label: "VOC ausschalten unter", unit: "Index", step: 5, box: "offFields" },
+    { key: "off_pm25", label: "PM2.5 ausschalten unter", unit: "µg/m³", step: 1, box: "offFields" },
+    { key: "off_co2", label: "CO₂ ausschalten unter", unit: "ppm", step: 50, box: "offFields" },
+    { key: "off_delay_min", label: "Verzögerung Ausschalten", unit: "min", step: 1, box: "offFields" }
+  ];
+  (function buildFields() {
+    for (var i = 0; i < FIELDS.length; i++) {
+      var f = FIELDS[i];
+      var d = document.createElement("div");
+      d.className = "field";
+      d.innerHTML = '<div class="fh"><span>' + f.label + '</span><span class="num"><button data-step="' + f.key + '" data-d="-' + f.step + '">−</button><input type="number" inputmode="decimal" id="f_' + f.key + '"><button data-step="' + f.key + '" data-d="' + f.step + '">+</button><span>' + f.unit + '</span></span></div>';
+      $(f.box).appendChild(d);
+    }
+    var steps = document.querySelectorAll("[data-step]");
+    for (var j = 0; j < steps.length; j++) {
+      steps[j].onclick = function () {
+        var key = this.getAttribute("data-step"), dd = parseFloat(this.getAttribute("data-d"));
+        var inp = $("f_" + key);
+        var v = parseFloat(String(inp.value).replace(",", ".")) || 0;
+        inp.value = Math.max(0, Math.round((v + dd) * 10) / 10);
+        autoDirty = true; $("aSaved").textContent = "";
+      };
+    }
+    var inputs = document.querySelectorAll(".page input");
+    for (var q = 0; q < inputs.length; q++) { inputs[q].oninput = function () { autoDirty = true; $("aSaved").textContent = ""; }; }
+  })();
+  function loadForm(s) {
+    form = { enabled: !!s.enabled, night_quiet: !!s.night_quiet, tv_hint_enabled: s.tv_hint_enabled !== false, tv_hint_on_auto_start: s.tv_hint_on_auto_start !== false };
+    form.quiet_enabled = !!s.quiet_enabled;
+    $("aQuietStart").value = s.quiet_start || "23:00";
+    $("aQuietEnd").value = s.quiet_end || "07:00";
+    $("f_tv_hint_co2").value = s.tv_hint_co2 != null ? s.tv_hint_co2 : 1200;
+    $("f_tv_hint_cooldown_min").value = Math.round((s.tv_hint_cooldown_sec != null ? s.tv_hint_cooldown_sec : 3600) / 60);
+    $("f_on_voc").value = s.on_voc; $("f_on_pm25").value = s.on_pm25; $("f_on_co2").value = s.on_co2;
+    $("f_on_delay_min").value = Math.round(s.on_delay_sec / 6) / 10;
+    $("f_off_voc").value = s.off_voc; $("f_off_pm25").value = s.off_pm25; $("f_off_co2").value = s.off_co2;
+    $("f_off_delay_min").value = Math.round(s.off_delay_sec / 6) / 10;
+    $("f_override_cooldown_min").value = Math.round(s.override_cooldown_sec / 60);
+  }
+  $("aEnabled").onclick = function () { if (!form) return; form.enabled = !form.enabled; autoDirty = true; this.className = "switch" + (form.enabled ? " on" : ""); };
+  $("aTvHint").onclick = function () { if (!form) return; form.tv_hint_enabled = !form.tv_hint_enabled; autoDirty = true; this.className = "switch" + (form.tv_hint_enabled ? " on" : ""); $("aSaved").textContent = ""; };
+  $("aTvAuto").onclick = function () { if (!form) return; form.tv_hint_on_auto_start = !form.tv_hint_on_auto_start; autoDirty = true; this.className = "switch" + (form.tv_hint_on_auto_start ? " on" : ""); $("aSaved").textContent = ""; };
+  $("aNight").onclick = function () { if (!form) return; form.night_quiet = !form.night_quiet; autoDirty = true; this.className = "switch" + (form.night_quiet ? " on" : ""); };
+  $("aQuiet").onclick = function () {
+    if (!form) return;
+    form.quiet_enabled = !form.quiet_enabled;
+    autoDirty = true;
+    this.className = "switch" + (form.quiet_enabled ? " on" : "");
+    this.setAttribute("aria-checked", form.quiet_enabled ? "true" : "false");
+    $("aSaved").textContent = "";
+  };
+  ["aQuietStart", "aQuietEnd"].forEach(function (id) {
+    var mark = function () { autoDirty = true; $("aSaved").textContent = ""; };
+    $(id).addEventListener("input", mark);
+    $(id).addEventListener("change", mark);
+    $(id).addEventListener("focus", mark);
+  });
+  function num(id) { return parseFloat(String($(id).value).replace(",", ".")); }
+  $("aSave").onclick = function () {
+    if (!form) return;
+    var body = {
+      enabled: form.enabled, night_quiet: form.night_quiet, action_mode: "AUTO",
+      on_voc: num("f_on_voc"), on_pm25: num("f_on_pm25"), on_co2: num("f_on_co2"),
+      on_delay_sec: Math.round(num("f_on_delay_min") * 60),
+      off_voc: num("f_off_voc"), off_pm25: num("f_off_pm25"), off_co2: num("f_off_co2"),
+      off_delay_sec: Math.round(num("f_off_delay_min") * 60),
+      override_cooldown_sec: Math.round(num("f_override_cooldown_min") * 60),
+      tv_hint_enabled: form.tv_hint_enabled, tv_hint_on_auto_start: form.tv_hint_on_auto_start,
+      tv_hint_co2: num("f_tv_hint_co2"),
+      tv_hint_cooldown_sec: Math.round(num("f_tv_hint_cooldown_min") * 60)
+    };
+    body.quiet_enabled = !!form.quiet_enabled;
+    body.quiet_start = $("aQuietStart").value;
+    body.quiet_end = $("aQuietEnd").value;
+    var timePattern = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+    if (!timePattern.test(body.quiet_start) || !timePattern.test(body.quiet_end)) {
+      toast("Bitte Beginn und Ende der Ruhezeit als Uhrzeit eingeben");
+      return;
+    }
+    if (body.quiet_start === body.quiet_end) {
+      toast("Ruhezeit: Beginn und Ende müssen unterschiedlich sein");
+      return;
+    }
+    for (var key in body) { if (typeof body[key] === "number" && isNaN(body[key])) { toast("Bitte alle Felder ausfüllen"); return; } }
+    $("aSave").disabled = true;
+    api("/api/automation", body).then(function (r) {
+      autoDirty = false;
+      loadForm(r.automation.settings);
+      $("aSaved").textContent = r.changed ? "Gespeichert." : "Keine Änderung.";
+      toast("Automatik gespeichert");
+      refresh();
+    }).catch(function (e) { toast(e.message || "Speichern fehlgeschlagen"); }).then(function () { $("aSave").disabled = false; });
+  };
+
+  refresh();
+  setInterval(refresh, 3000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
+  if ("serviceWorker" in navigator) { window.addEventListener("load", function () { navigator.serviceWorker.register("/sw.js").catch(function () {}); }); }
+})();
+</script>
+
+<style>
+#apcSetup { position: fixed; inset: 0; z-index: 9999; background: rgba(0,0,0,.72); display: none; overflow: auto; -webkit-overflow-scrolling: touch; }
+#apcSetup.open { display: block; }
+#apcSetup .box { max-width: 520px; margin: 24px auto; background: #fff; color: #1d1d1f; border-radius: 18px; padding: 20px 20px 16px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+#apcSetup h2 { margin: 0 0 4px; font-size: 22px; font-weight: 600; }
+#apcSetup h3 { margin: 18px 0 6px; font-size: 17px; font-weight: 600; }
+#apcSetup .sub { display: block; font-size: 13px; color: #555; margin: 0 0 12px; line-height: 1.4; }
+#apcSetup label { display: block; font-size: 13px; color: #444; margin: 10px 0 4px; }
+#apcSetup input, #apcSetup select { width: 100%; box-sizing: border-box; font-size: 16px; padding: 9px 10px; border: 1px solid #c9c9ce; border-radius: 10px; background: #f7f7f9; }
+#apcSetup .btns { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+#apcSetup button { font-size: 15px; padding: 9px 16px; border-radius: 10px; border: 0; background: #1677d2; color: #fff; }
+#apcSetup button.sec { background: #e5e5ea; color: #1d1d1f; }
+#apcSetup .msg { font-size: 14px; margin-top: 10px; min-height: 18px; }
+#apcSetup .msg.err { color: #c62828; }
+#apcSetup .msg.ok { color: #2e7d32; }
+#apcSetup .sep { border-top: 1px solid #e5e5ea; margin-top: 18px; }
+#apcFooter { text-align: center; font-size: 11px; color: #666; padding: 10px 8px 80px; line-height: 1.5; }
+#apcFooter a { color: #3a6b48; }
+#apcSetupLink { display: block; width: 100%; margin-top: 10px; padding: 12px; border-radius: 12px; border: 0; background: #1677d2; color: #fff; font-size: 16px; }
+</style>
+<div id="apcSetup" role="dialog" aria-label="AirPurifier Control Einrichtung">
+  <div class="box">
+    <h2>AirPurifier Control – Einrichtung</h2>
+    <p class="sub">Inoffizielles Open-Source-Community-Plugin zur lokalen Steuerung von Dyson-Luftreinigern (keine Verbindung zu Dyson). Alle Angaben bleiben lokal auf der Dreambox.</p>
+    <label for="apcHost">IP-Adresse des Luftreinigers</label><input id="apcHost" inputmode="decimal" placeholder="z. B. 192.168.x.x">
+    <label for="apcSerial">Seriennummer</label><input id="apcSerial" autocapitalize="characters" placeholder="siehe Geräte-Aufkleber">
+    <label for="apcModel">Modell</label><select id="apcModel"></select>
+    <div id="apcTypeWrap" style="display:none"><label for="apcType">Produkttyp (MQTT-Topic, manuell)</label><input id="apcType" placeholder="z. B. 664"></div>
+    <label for="apcPw">Lokales MQTT-Passwort</label><input id="apcPw" type="password" autocomplete="off" placeholder="leer lassen = gespeichertes behalten">
+    <label for="apcRoom">Raumname</label><input id="apcRoom" placeholder="z. B. Wohnzimmer">
+    <label for="apcPlace">Ort oder PLZ für die Außenluft</label><input id="apcPlace" placeholder="z. B. PLZ oder Ort">
+    <div class="btns"><button id="apcSave">Speichern</button><button class="sec" id="apcClose">Schließen</button></div>
+    <div class="msg" id="apcMsg"></div>
+
+    <div class="sep"></div>
+    <h3>MyDyson-Einmal-Abruf (optional)</h3>
+    <p class="sub">Für neuere Modelle (z. B. BP04, TP07, TP09), deren lokales MQTT-Passwort nicht auf dem Aufkleber steht. Schritt 1: MyDyson-E-Mail eingeben, ein Einmal-Code wird per E-Mail gesendet. Schritt 2: Einmal-Code und MyDyson-Kontopasswort eingeben. Gespeichert wird nur das lokale MQTT-Passwort; die Cloud-Anmeldung wird sofort wieder verworfen.</p>
+    <div id="apcStep1">
+      <label for="apcEmail">MyDyson-E-Mail</label><input id="apcEmail" type="email" autocomplete="off">
+      <div class="btns"><button id="apcSendCode">Einmal-Code anfordern</button></div>
+    </div>
+    <div id="apcStep2" style="display:none">
+      <label for="apcOtp">Einmal-Code aus der E-Mail</label><input id="apcOtp" inputmode="numeric" autocomplete="one-time-code">
+      <label for="apcAccPw">MyDyson-Kontopasswort</label><input id="apcAccPw" type="password" autocomplete="off">
+      <div class="btns"><button id="apcVerify">Passwort abrufen</button></div>
+    </div>
+    <div id="apcStep3" style="display:none">
+      <label for="apcDevSel">Gerät auswählen</label><select id="apcDevSel"></select>
+      <div class="btns"><button id="apcSelect">Übernehmen</button></div>
+    </div>
+    <div class="msg" id="apcCloudMsg"></div>
+    <div class="sep"></div>
+    <p class="sub" style="margin-top:10px">Outdoor air quality data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0). Geocoding: Open-Meteo.com, für Postleitzahlen ggf. © OpenStreetMap-Mitwirkende (ODbL). AirPurifier Control · GPLv3 · keine Verbindung zu Dyson.</p>
+  </div>
+</div>
+<div id="apcFooter">AirPurifier Control – inoffizielles Community-Plugin, keine Verbindung zu Dyson.<br>Outdoor air quality data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a></div>
+<script>
+(function () {
+  var session = null, selectSession = null, models = [];
+  function $(id) { return document.getElementById(id); }
+  function post(path, body) {
+    return fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok || j.ok === false) throw new Error(j.error || ("HTTP " + r.status)); return j; }); });
+  }
+  function msg(id, text, cls) { var e = $(id); e.textContent = text || ""; e.className = "msg" + (cls ? " " + cls : ""); }
+  function fillModels(list) {
+    models = list || [];
+    var sel = $("apcModel");
+    sel.innerHTML = "";
+    models.forEach(function (m) {
+      var o = document.createElement("option");
+      o.value = m.model; o.textContent = m.name ? (m.model + " - " + m.name) : (m.model + " (" + m.product_type + ")");
+      sel.appendChild(o);
+    });
+    var ph = document.createElement("option");
+    ph.value = ""; ph.textContent = "Bitte w\u00e4hlen";
+    sel.appendChild(ph);
+    var man = document.createElement("option");
+    man.value = "MANUELL"; man.textContent = "Anderes Modell (Produkttyp manuell)";
+    sel.appendChild(man);
+  }
+  function typeChanged() { $("apcTypeWrap").style.display = $("apcModel").value === "MANUELL" ? "" : "none"; }
+  window.apcOpenSetup = function () {
+    $("apcSetup").className = "open";
+    fetch("/api/config").then(function (r) { return r.json(); }).then(function (c) {
+      fillModels(c.models);
+      $("apcHost").value = c.host || "";
+      $("apcSerial").value = c.serial || "";
+      var known = models.some(function (m) { return m.model === c.model; });
+      if (known) $("apcModel").value = c.model;
+      else if (c.product_type) {
+        var byType = models.filter(function (m) { return m.product_type === c.product_type; })[0];
+        if (byType && !c.model) $("apcModel").value = byType.model;
+        else { $("apcModel").value = "MANUELL"; $("apcType").value = c.product_type; }
+      }
+      typeChanged();
+      $("apcPw").value = "";
+      $("apcPw").placeholder = c.has_password ? "gespeichert – leer lassen = behalten" : "lokales MQTT-Passwort";
+      $("apcRoom").value = c.room || "";
+      $("apcPlace").value = c.place || c.postal_code || "";
+    }).catch(function () { msg("apcMsg", "Konfiguration konnte nicht geladen werden.", "err"); });
+  };
+  function closeSetup() { $("apcSetup").className = ""; }
+  document.addEventListener("DOMContentLoaded", function () {
+    $("apcModel").onchange = typeChanged;
+    $("apcClose").onclick = closeSetup;
+    $("apcSave").onclick = function () {
+      var body = {
+        host: $("apcHost").value.trim(), serial: $("apcSerial").value.trim(),
+        room: $("apcRoom").value.trim(), location: $("apcPlace").value.trim()
+      };
+      if ($("apcModel").value === "MANUELL") { body.model = ""; body.product_type = $("apcType").value.trim(); }
+      else { body.model = $("apcModel").value; }
+      if ($("apcPw").value) body.password = $("apcPw").value;
+      msg("apcMsg", "Speichere …");
+      post("/api/config", body).then(function (c) {
+        var t = "Gespeichert.";
+        if (c.place) t += " Außenluft: " + c.place + ".";
+        if (!c.configured) t += " Noch unvollständig: IP, Seriennummer, Modell und Passwort werden benötigt.";
+        msg("apcMsg", t, "ok");
+        $("apcPw").value = "";
+      }).catch(function (e) { msg("apcMsg", e.message, "err"); });
+    };
+    $("apcSendCode").onclick = function () {
+      msg("apcCloudMsg", "Fordere Code an …");
+      post("/api/mydyson/fetch-credentials", { step: "start", email: $("apcEmail").value.trim() }).then(function (r) {
+        session = r.session;
+        $("apcStep2").style.display = "";
+        msg("apcCloudMsg", r.message || "Code gesendet.", "ok");
+      }).catch(function (e) { msg("apcCloudMsg", e.message, "err"); });
+    };
+    function afterVerify(r) {
+      if (r.step === "select") {
+        selectSession = r.session;
+        var sel = $("apcDevSel"); sel.innerHTML = "";
+        (r.devices || []).forEach(function (d) {
+          var o = document.createElement("option"); o.value = d.serial;
+          o.textContent = (d.name || "Gerät") + " – " + d.serial + " (" + d.product_type + ")";
+          sel.appendChild(o);
+        });
+        $("apcStep3").style.display = "";
+        msg("apcCloudMsg", "Mehrere Geräte gefunden – bitte auswählen.");
+        return;
+      }
+      $("apcStep2").style.display = "none"; $("apcStep3").style.display = "none";
+      $("apcAccPw").value = ""; $("apcOtp").value = "";
+      msg("apcCloudMsg", r.message || "Fertig.", "ok");
+      window.apcOpenSetup();
+      $("apcSetup").className = "open";
+    }
+    $("apcVerify").onclick = function () {
+      msg("apcCloudMsg", "Rufe lokales Passwort ab …");
+      post("/api/mydyson/fetch-credentials", { step: "verify", session: session, otp: $("apcOtp").value.trim(), account_password: $("apcAccPw").value, serial: $("apcSerial").value.trim() })
+        .then(afterVerify).catch(function (e) { msg("apcCloudMsg", e.message, "err"); });
+    };
+    $("apcSelect").onclick = function () {
+      post("/api/mydyson/fetch-credentials", { step: "select", session: selectSession, serial: $("apcDevSel").value })
+        .then(afterVerify).catch(function (e) { msg("apcCloudMsg", e.message, "err"); });
+    };
+    var dev = document.getElementById("page-device");
+    if (dev) {
+      var b = document.createElement("button");
+      b.id = "apcSetupLink"; b.textContent = "Einrichtung / Gerät verbinden";
+      b.onclick = function () { window.apcOpenSetup(); };
+      dev.appendChild(b);
+    }
+    fetch("/api/config").then(function (r) { return r.json(); }).then(function (c) {
+      if (!c.configured) window.apcOpenSetup();
+    }).catch(function () {});
+  });
+})();
+</script>
+</body>
+</html>
